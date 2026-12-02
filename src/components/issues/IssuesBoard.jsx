@@ -1,0 +1,176 @@
+import { useMemo, useState } from 'react';
+import { Plus, Lock, Search, Inbox } from 'lucide-react';
+import { useApp } from '@/context/AppContext';
+import { Dashboard } from '@/components/issues/Dashboard';
+import { Filters } from '@/components/issues/Filters';
+import { TicketCard } from '@/components/issues/TicketCard';
+import { RegisterIssueModal } from '@/components/issues/RegisterIssueModal';
+import { ResolveModal } from '@/components/issues/ResolveModal';
+import { Button, EmptyState, Input } from '@/components/ui/Primitives';
+
+export function IssuesBoard() {
+  const { issues, settings, isStaff, lists } = useApp();
+  const [filters, setFilters] = useState({
+    status: '',
+    building: '',
+    location: '',
+    floor: '',
+    scope: '',
+    owner: '',
+    resolvedByOwner: '',
+    priority: '',
+    reportedDate: '',
+    essentialOnly: false,
+  });
+  const [search, setSearch] = useState('');
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [resolveTarget, setResolveTarget] = useState(null);
+
+  // Public visitors only see unresolved (Open / In Progress) issues.
+  const baseIssues = isStaff
+    ? issues
+    : issues.filter((i) => i.status === 'Open' || i.status === 'In Progress');
+
+  const filtered = useMemo(() => {
+    return baseIssues
+      .filter((i) => (filters.status ? i.status === filters.status : true))
+      .filter((i) => (filters.building ? i.building === filters.building : true))
+      .filter((i) => {
+        if (!filters.location) return true;
+        if (filters.location === 'Other') {
+          return !lists.locations.includes(i.location);
+        }
+        return i.location.toLowerCase().includes(filters.location.toLowerCase());
+      })
+      .filter((i) => (filters.floor ? i.floor === filters.floor : true))
+      .filter((i) => (filters.scope ? i.scope === filters.scope : true))
+      .filter((i) =>
+        filters.owner ? i.assignedOwner === filters.owner : true
+      )
+      .filter((i) =>
+        filters.resolvedByOwner ? i.resolvedByOwner === filters.resolvedByOwner : true
+      )
+      .filter((i) => (filters.priority ? i.priority === filters.priority : true))
+      .filter((i) =>
+        filters.reportedDate ? dateKey(i.createdAt) === filters.reportedDate : true
+      )
+      .filter((i) => (filters.essentialOnly ? i.essential : true))
+      .filter((i) => {
+        if (!search.trim()) return true;
+        const q = search.toLowerCase();
+        return (
+          i.id.toLowerCase().includes(q) ||
+          i.description.toLowerCase().includes(q) ||
+          i.building.toLowerCase().includes(q) ||
+          i.location.toLowerCase().includes(q) ||
+          i.subLocation?.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        // essential first, then newest
+        if (a.essential !== b.essential) return a.essential ? -1 : 1;
+        return new Date(b.createdAt) - new Date(a.createdAt);
+      });
+  }, [baseIssues, filters, search, lists.locations]);
+
+  // Public mode locked
+  if (!isStaff && settings.privateMode) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-16 text-center">
+        <div className="inline-flex p-4 rounded-2xl bg-amber-500/10 text-amber-400 border border-amber-500/30 mb-4">
+          <Lock size={32} />
+        </div>
+        <h2 className="text-lg font-semibold text-slate-200">
+          Public board is currently private
+        </h2>
+        <p className="text-sm text-slate-400 mt-2 max-w-sm mx-auto">
+          The operations team has temporarily hidden the issues board. Staff can
+          log in to view and manage issues.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <Dashboard issues={issues} />
+
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="relative flex-1 min-w-[200px] max-w-md">
+          <Search
+            size={16}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+          />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search ticket ID, description, location…"
+            className="pl-9"
+          />
+        </div>
+        {isStaff && (
+          <Button onClick={() => setRegisterOpen(true)}>
+            <Plus size={16} /> Register Issue
+          </Button>
+        )}
+      </div>
+
+      <Filters
+        issues={baseIssues}
+        lists={lists}
+        values={filters}
+        onChange={setFilters}
+      />
+
+      {filtered.length === 0 ? (
+        <EmptyState
+          icon={Inbox}
+          title="No issues match your filters"
+          subtitle={
+            isStaff
+              ? 'Register a new issue to get started.'
+              : 'The operations team has no open issues matching these filters.'
+          }
+          action={
+            isStaff && (
+              <Button onClick={() => setRegisterOpen(true)}>
+                <Plus size={16} /> Register Issue
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <>
+          <p className="text-xs text-slate-500">
+            {filtered.length} issue{filtered.length !== 1 ? 's' : ''}
+            {!isStaff && ' · showing open issues only'}
+          </p>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            {filtered.map((issue) => (
+              <TicketCard
+                key={issue.id}
+                issue={issue}
+                onResolve={setResolveTarget}
+              />
+            ))}
+          </div>
+        </>
+      )}
+
+      <RegisterIssueModal open={registerOpen} onClose={() => setRegisterOpen(false)} />
+      <ResolveModal
+        issue={resolveTarget}
+        onClose={() => setResolveTarget(null)}
+      />
+    </div>
+  );
+}
+
+function dateKey(isoDate) {
+  const date = new Date(isoDate);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
