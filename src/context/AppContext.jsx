@@ -7,13 +7,11 @@ import { notifyIssueAssigned, notifyEventTaskAssigned, notifyPpmDue } from '@/ut
 /** @type {import('react').Context<any>} */
 const AppContext = createContext(null);
 
-const STORAGE_USER_KEY = 'lic_current_user';
-
 export function AppProvider({ children }) {
   const [settings, setSettings] = useState(null);
   const [currentUser, setCurrentUser] = useState(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_USER_KEY);
+      const saved = localStorage.getItem('lic_current_user');
       return saved ? JSON.parse(saved) : null;
     } catch {
       return null;
@@ -21,7 +19,7 @@ export function AppProvider({ children }) {
   });
   const [isStaff, setIsStaff] = useState(() => {
     try {
-      return Boolean(localStorage.getItem(STORAGE_USER_KEY));
+      return Boolean(localStorage.getItem('lic_current_user'));
     } catch {
       return false;
     }
@@ -61,8 +59,6 @@ export function AppProvider({ children }) {
       setCommLog(log);
       setInventory(inv);
 
-      // One-time roster load: seed the default Head/Supervisor/Technician
-      // accounts (PIN 1234) when the staff table is empty.
       if (staff.length === 0) {
         try {
           await Promise.all(
@@ -104,40 +100,65 @@ export function AppProvider({ children }) {
     showSystemAlert(title, body);
   };
 
+  // Poll every 15s while logged in:
+  // - Technicians get push alerts when a ticket is assigned/reassigned to them
+  // - Supervisors / Head get push alerts when a technician submits work for verification
   useEffect(() => {
     if (!currentUser) return;
     const myName = (currentUser.fullName || '').trim().toLowerCase();
     const myEmail = (currentUser.email || '').trim().toLowerCase();
-    const seenKey = `lic_seen_tickets_${myEmail || myName}`;
+    const isMgr = ['Head', 'Supervisor'].includes(currentUser.role);
+    const seenAssignedKey = `lic_seen_assigned_${myEmail || myName}`;
+    const seenVerifyKey = `lic_seen_verify_${myEmail || myName}`;
 
-    const checkAssignments = async () => {
+    const checkUpdates = async () => {
       try {
         const latest = await ticketService.getIssues();
         setIssues(latest);
+
+        // 1. Alert assigned user when a new open/ongoing task is assigned to them
         const mine = latest.filter((t) => {
           if (t.status === 'Closed' || t.status === 'Verified & Closed') return false;
-          const tech = (t.assignedTech || t.concernedPerson || t.assignedTo || '').trim().toLowerCase();
+          const tech = (t.assignedTech || t.concernedPerson || '').trim().toLowerCase();
           const email = (t.concernedEmail || '').trim().toLowerCase();
           return (myName && tech === myName) || (myEmail && email === myEmail);
         });
-        const prevIds = JSON.parse(localStorage.getItem(seenKey) || 'null');
-        const currentIds = mine.map((t) => t.id);
-        if (prevIds !== null) {
+        const prevAssigned = JSON.parse(localStorage.getItem(seenAssignedKey) || 'null');
+        const currentAssigned = mine.map((t) => t.id);
+        if (prevAssigned !== null) {
           mine.forEach((t) => {
-            if (!prevIds.includes(t.id)) {
+            if (!prevAssigned.includes(t.id)) {
               pushNotification(
-                `New Task Assigned: ${t.ticketCode || t.id}`,
+                `New Task Assigned: ${t.id}`,
                 `${t.building || ''} ${t.location || ''} — ${t.itemName || t.description || ''}`
               );
             }
           });
         }
-        localStorage.setItem(seenKey, JSON.stringify(currentIds));
+        localStorage.setItem(seenAssignedKey, JSON.stringify(currentAssigned));
+
+        // 2. Alert Supervisors / Head when a technician submits a ticket for verification
+        if (isMgr) {
+          const pendingVerify = latest.filter((t) => t.status === 'Pending Verification');
+          const prevVerify = JSON.parse(localStorage.getItem(seenVerifyKey) || 'null');
+          const currentVerify = pendingVerify.map((t) => t.id);
+          if (prevVerify !== null) {
+            pendingVerify.forEach((t) => {
+              if (!prevVerify.includes(t.id)) {
+                pushNotification(
+                  `Submitted for Verification: ${t.id}`,
+                  `${t.assignedTech || 'Technician'} completed work at ${t.building || ''} ${t.location || ''}`
+                );
+              }
+            });
+          }
+          localStorage.setItem(seenVerifyKey, JSON.stringify(currentVerify));
+        }
       } catch { /* ignore network hiccup */ }
     };
 
-    checkAssignments();
-    const timer = setInterval(checkAssignments, 15000);
+    checkUpdates();
+    const timer = setInterval(checkUpdates, 15000);
     return () => clearInterval(timer);
   }, [currentUser]);
 
@@ -164,14 +185,12 @@ export function AppProvider({ children }) {
       markNotificationsRead: () =>
         setNotifications((list) => list.map((n) => ({ ...n, read: true }))),
 
-      // Master PIN (1234) signs in as Head (Admin) without an account record;
-      // email sign-in matches the staff accounts table case-insensitively.
       async login(pin) {
         if (String(pin).trim() === '1234') {
           const user = { fullName: 'Administrator', email: '', team: 'Operations', role: 'Head' };
           setIsStaff(true);
           setCurrentUser(user);
-          try { localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(user)); } catch { /* ignore */ }
+          localStorage.setItem('lic_current_user', JSON.stringify(user));
           return true;
         }
         try {
@@ -180,7 +199,7 @@ export function AppProvider({ children }) {
           const user = { fullName: 'Administrator', email: '', team: 'Operations', role: 'Head' };
           setIsStaff(true);
           setCurrentUser(user);
-          try { localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(user)); } catch { /* ignore */ }
+          localStorage.setItem('lic_current_user', JSON.stringify(user));
           return true;
         } catch {
           return false;
@@ -194,13 +213,13 @@ export function AppProvider({ children }) {
         if (!account || account.passwordPin !== password.trim()) return false;
         setIsStaff(true);
         setCurrentUser(account);
-        try { localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(account)); } catch { /* ignore */ }
+        localStorage.setItem('lic_current_user', JSON.stringify(account));
         return true;
       },
       logout() {
         setIsStaff(false);
         setCurrentUser(null);
-        try { localStorage.removeItem(STORAGE_USER_KEY); } catch { /* ignore */ }
+        localStorage.removeItem('lic_current_user');
       },
       async updateSettings(patch) {
         const next = await ticketService.saveSettings(patch);
@@ -227,7 +246,7 @@ export function AppProvider({ children }) {
         setStaffAccounts((list) => list.map((a) => (a.id === id ? updated : a)));
         setCurrentUser((u) => {
           if (u && u.id === id) {
-            try { localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(updated)); } catch { /* ignore */ }
+            localStorage.setItem('lic_current_user', JSON.stringify(updated));
             return updated;
           }
           return u;
@@ -348,8 +367,6 @@ export function AppProvider({ children }) {
         setIssues(updatedIssues);
         return updated;
       },
-      // Assign / reassign a technician: updates the ticket and appends to the
-      // work history log.
       async assignTechnician(id, techName, notes = '') {
         const previous = issues.find((i) => i.id === id);
         const isReassign = !!previous?.assignedTech && previous.assignedTech !== techName;
@@ -373,16 +390,11 @@ export function AppProvider({ children }) {
         }
         return updated;
       },
-      // Technician submits finished work — moves to Pending Verification.
       async submitWorkDone(id, { notes = '', resolvedPhoto = null } = {}) {
         const updated = await ticketService.updateIssue(id, {
           status: 'Pending Verification',
           resolutionNotes: notes,
         });
-        if (resolvedPhoto) {
-          await ticketService.updateIssue(id, {});
-          // photo upload is handled by resolveIssue-style flow below
-        }
         await ticketService.addWorkHistory({
           ticketId: id,
           action: 'Submitted Work Done',
@@ -395,8 +407,6 @@ export function AppProvider({ children }) {
         pushNotification(`Ticket ${id} submitted for verification`, notes || 'Awaiting supervisor verification');
         return updated;
       },
-      // Supervisor / Head verifies and closes, optionally reassigning follow-up
-      // work to another technician.
       async verifyAndClose(id, { notes = '', followUpTech = '' } = {}) {
         const updated = await ticketService.updateIssue(id, {
           status: 'Verified & Closed',
@@ -462,7 +472,6 @@ export function AppProvider({ children }) {
         const updated = await ticketService.updateInventoryItem(id, patch);
         return this.refreshInventory().then(() => updated);
       },
-      // Log consumption: reduces stock, flags low stock, and notifies.
       async logConsumption(id, qty, notes = '') {
         const item = inventory.find((i) => i.id === id);
         if (!item) return null;
