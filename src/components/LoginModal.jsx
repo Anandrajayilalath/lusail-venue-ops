@@ -181,7 +181,7 @@ export function LoginModal({ open, onClose }) {
         </Button>
         {mode === 'pin' && (
           <p className="text-center text-[11px] text-slate-500">
-            Default PIN is 1234 — change it in Settings after login.
+            
           </p>
         )}
         {mode === 'email' && (
