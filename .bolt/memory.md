@@ -3,9 +3,9 @@
 ## Product intent & audience
 
 - Venue operations and facility management web app for Lusail International Circuit (motorsport venue).
-- Mobile-friendly PWA-style web app for operations staff and facility teams.
-- Core features: role-based access, ticket/issue management, pre-loaded master lists, instant WhatsApp or email notifications.
-- Interactive venue map with zones and ticket pins; accessible to both staff and public visitors.
+- Mobile-friendly, internal-staff-only (`private_mode: true`) web app for Head/Supervisors/Technicians; guest view-only option still exists.
+- Core features: role-based access with corporate SSO/PIN login, 4-stage ticket management, staff roster, inventory tracker, event/PPM calendars, email/push notifications.
+- Interactive venue map with zones and ticket pins.
 
 ## Brand personality & voice
 
@@ -14,31 +14,30 @@
 
 ## Visual design & UX direction
 
-- Mobile-first responsive layout using Tailwind CSS.
-- Home dashboard uses status-based summary cards: Total Issues, Pending / Not Closed, Ongoing, Completed / Closed.
-- No team-resolution cards on the dashboard; team breakdown is accessed via filtering.
-- Filtering supports Owner Team (assigned) and Resolved By Team (FRT, MFMS / ASFM, Other Teams).
-- Interactive Lusail map canvas with zoom in/out buttons (bottom-right), reset-view button, and drag-to-pan when zoomed.
-  - Zoom range: full view to 4x magnification; buttons auto-disable at limits.
-  - Smooth CSS transitions for fluid zoom; cursor changes to grab hand when panning.
-  - Map constrained so it cannot be dragged off its edges.
-  - Ticket pins and zones remain interactive while zoomed; edit mode still allows dragging areas and pins.
-- Icons via lucide-react; component imports via `@/` alias.
+- Mobile-first responsive layout using Tailwind CSS; lucide-react icons (no brand icons — Microsoft SSO uses inline SVG); `@/` import alias.
+- Home dashboard (Head/Supervisors): status summary cards (Total Issues, Pending / Not Closed, Ongoing, Completed / Closed); team breakdown via filters (Owner Team, Resolved By Team: FRT, MFMS / ASFM, Other Teams), not cards.
+- Technicians get a focused "My Tasks" home: tabs Assigned / Pending Verification / Completed, + Register New Issue button; Settings hidden from them.
+- Every ticket card shows a 4-stage visual stepper (Open → In Progress → Pending Verification → Verified & Closed) plus Task Category badge (CM / General Requirement / Event Delivery).
+- Shared calendar component: monthly grid with List View | Calendar View toggle on both Event Timelines and PPM & Inspections.
+- Notification bell in top bar (PWA service worker + manifest).
+- Interactive Lusail map canvas: zoom buttons bottom-right (full view to 4x, auto-disable at limits), reset view, drag-to-pan with grab cursor, edge-constrained, smooth CSS transitions; pins/zones interactive while zoomed; edit mode allows dragging areas and pins.
 
 ## Decisions, constraints & rationale
 
-- Dashboard intentionally shows operational status totals only to reduce clutter on the home screen.
-- Team-based resolution (FRT, MFMS / ASFM, Other Teams) moved to filters rather than fixed cards, giving staff on-demand visibility without crowding the dashboard.
-- Zoom controls placed directly on map canvas (not external toolbar) so staff can quickly inspect crowded zones like Paddock or Pit Building.
-- Map controls shared across staff and visitor views for consistent UX.
-- Tech stack constrained to vite-react + Tailwind CSS + lucide-react; no extra UI/theme packages unless explicitly requested.
-- Build and typecheck must pass after changes.
+- Private login: accepts both @lcsc.qa and @circuitlosail.com (case-insensitive), "Sign in with Microsoft (Corporate SSO)" wired to `/.auth/login/aad`, email + PIN form, "Forgot Password / PIN?" notice directing staff to Supervisors/Head or M365 SSO.
+- Default roster auto-seeds into `app_users` (PIN 1234): Rashid Manzur (Head); Supervisors Anand Amirtharaj, Haseeb Ali, Mohamed Sinada, Nagur Shaik, M. Bilal; Technicians Abid, Hifsu, Jagan, Sajeeva, Niraj, Sukhwinder, Osama, Sabu (mostly @circuitlosail.com).
+- Settings → Staff User Accounts: Admin/Supervisor can add staff, edit emails/roles, one-click reset PIN to 1234.
+- Workflow: technician "Submit Work Done" (photo/notes) → Pending Verification (not closed); only Supervisors/Head see "Verify & Close" or "Reassign / Add Follow-up Work"; all steps/reassignments logged in per-ticket `work_history`. Managers can assign technician at registration.
+- Inventory tab (`inventory_items`): Item Code, Name, Scope/Category, Current Qty, Min Limit, Unit; Log Consumption (also offered to technicians at work submission); low stock (qty ≤ min) flags "Low Stock — Purchase Required" and emails r.manzur@lcsc.qa, OP.helpdesk@lcsc.qa, operations@circuitlosail.com.
+- Settings has "Enable Automatic Emails" master switch with editable distribution list (defaults to the three OHD/Head addresses); triggers on registration/assignment (with issue photo link), upcoming event tasks, PPM due reminders, low-stock alerts; mailto: fallback.
+- Map controls shared across staff and visitor views; zoom controls on map canvas for quick inspection of crowded zones (Paddock, Pit Building).
+- Tech stack constrained to vite-react + Tailwind + lucide-react; no extra UI/theme packages unless requested. Build and typecheck must pass after changes.
 
 ## Open questions & assumptions
 
-- Exact role definitions and permission matrix not yet specified.
-- Ticket/issue data model and status enum (Pending, Ongoing, Completed/Closed inferred) need confirmation.
-- Content and structure of pre-loaded master lists not detailed.
-- WhatsApp/email notification integration method and provider not specified.
-- FRT, MFMS / ASFM team naming and full team roster may need validation.
-- Map zone definitions and edit-mode permissions for staff vs visitors may need clarification.
+- Email delivery is currently mailto drafts / logged payloads; no mail provider connected yet (Supabase edge function is a candidate).
+- Azure SSO path (`/.auth/login/aad`) assumed to be provided by hosting; actual Azure app registration not confirmed.
+- Exact role/permission matrix beyond Head/Supervisor/Technician distinctions still loosely defined.
+- Master list contents and full inventory item catalog not yet supplied.
+- Team naming (FRT, MFMS / ASFM, Other Teams) may need validation.
+- Map zone definitions and edit-mode permissions per role may need clarification.
