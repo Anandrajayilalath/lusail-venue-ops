@@ -17,6 +17,7 @@ import { TabErrorBoundary } from '@/components/ui/TabErrorBoundary';
 // never be the active tab.
 function visibleTabs(moduleVisibility: Record<string, boolean> | null) {
   const tabs = [
+    { id: 'mytasks', module: null },
     { id: 'issues', module: 'issues' },
     { id: 'ppm', module: 'ppm' },
     { id: 'events', module: 'events' },
@@ -29,20 +30,29 @@ function visibleTabs(moduleVisibility: Record<string, boolean> | null) {
 }
 
 function Shell() {
-  const { isStaff, currentUser, moduleVisibility } = useApp();
-  const [tab, setTab] = useState('issues');
+  const { isStaff, moduleVisibility } = useApp();
+  const [tab, setTab] = useState('mytasks');
   const [loginOpen, setLoginOpen] = useState(false);
 
-  // Technicians land on their focused My Assigned Tasks home view.
-  const isTechnician = isStaff && currentUser?.role === 'Technician';
   const tabs = visibleTabs(moduleVisibility);
-  const defaultTab = isTechnician ? 'mytasks' : 'issues';
-  const activeTab = isStaff ? (tab === 'mytasks' || tabs.some((t) => t.id === tab) ? tab : defaultTab) : 'issues';
+  const defaultTab = isStaff ? 'mytasks' : 'issues';
+  const activeTab = isStaff
+    ? tabs.some((t) => t.id === tab)
+      ? tab
+      : defaultTab
+    : 'issues';
+
+  // When a staff member logs in, automatically open My Tasks as their home tab.
+  useEffect(() => {
+    if (isStaff) {
+      setTab('mytasks');
+    }
+  }, [isStaff]);
 
   // If an Admin hides the module currently on screen, fall back to the first
   // visible tab immediately.
   useEffect(() => {
-    if (isStaff && activeTab !== 'mytasks' && !tabs.some((t) => t.id === activeTab)) {
+    if (isStaff && !tabs.some((t) => t.id === activeTab)) {
       setTab(defaultTab);
     }
   }, [isStaff, activeTab, tabs, defaultTab]);
@@ -53,8 +63,8 @@ function Shell() {
       <LoginModal open={loginOpen} onClose={() => setLoginOpen(false)} />
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-6">
         <TabErrorBoundary key={activeTab}>
-          {activeTab === 'issues' && <IssuesBoard />}
           {activeTab === 'mytasks' && <MyAssignedTasks />}
+          {activeTab === 'issues' && <IssuesBoard />}
           {activeTab === 'ppm' && <PpmAndInspections />}
           {activeTab === 'events' && <EventTimelines />}
           {activeTab === 'comms' && <CommunicationLog />}
