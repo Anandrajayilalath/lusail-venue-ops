@@ -1,0 +1,50 @@
+/*
+# Widen Staff Roles & Upsert Full 14-Person LCSC Roster (PIN 1234)
+
+1. Modified Tables
+- `staff_accounts` (the app's user accounts table; requested as `app_users` —
+  no such table exists, this is the live one the app signs in against):
+  - Role check widened to allow 'Head', 'Admin', 'Supervisor', 'Technician'
+    (previously 'Head' / 'Supervisor' / 'Technician').
+2. Data (upsert, idempotent on email)
+- Inserts or updates all 14 LCSC staff with password/PIN 1234, active:
+  - Head: Rashid Manzur (r.manzur@lcsc.qa)
+  - Supervisors: Anand Amirtharaj, Haseeb Ali, Mohamed Sinada, Nagur Shaik, M. Bilal
+  - Technicians: Abid, Hifsu, Jagan, Sajeeva, Niraj, Sukhwinder, Osama, Sabu
+- Keeps the existing OP.helpdesk@lcsc.qa admin account (Head, PIN 1234).
+3. Security
+- No policy or grant changes; existing RLS and grants unchanged.
+4. Important Notes
+- Emails are stored lowercase for case-insensitive sign-in matching.
+- Existing rows keep their staff_id; updates do not delete any history.
+*/
+
+ALTER TABLE staff_accounts DROP CONSTRAINT IF EXISTS staff_accounts_role_check;
+ALTER TABLE staff_accounts ADD CONSTRAINT staff_accounts_role_check
+  CHECK (role IN ('Head', 'Admin', 'Supervisor', 'Technician'));
+
+INSERT INTO staff_accounts (full_name, email, password_pin, team, role, active) VALUES
+  ('Rashid Manzur', 'r.manzur@lcsc.qa', '1234', 'Operations', 'Head', true),
+  ('Anand Amirtharaj', 'anand.amirtharaj@circuitlosail.com', '1234', 'Operations', 'Supervisor', true),
+  ('Haseeb Ali', 'haseeb.ali@lcsc.qa', '1234', 'Operations', 'Supervisor', true),
+  ('Mohamed Sinada', 'mohamed.sinada@lcsc.qa', '1234', 'Operations', 'Supervisor', true),
+  ('Nagur Shaik', 'nagur.shaik@circuitlosail.com', '1234', 'Operations', 'Supervisor', true),
+  ('M. Bilal', 'm.bilal@circuitlosail.com', '1234', 'Operations', 'Supervisor', true),
+  ('Abid', 'abid@circuitlosail.com', '1234', 'MFMS / ASFM', 'Technician', true),
+  ('Hifsu', 'hifsu@circuitlosail.com', '1234', 'MFMS / ASFM', 'Technician', true),
+  ('Jagan', 'jagan@circuitlosail.com', '1234', 'MFMS / ASFM', 'Technician', true),
+  ('Sajeeva', 'sajeeva@circuitlosail.com', '1234', 'MFMS / ASFM', 'Technician', true),
+  ('Niraj', 'niraj@circuitlosail.com', '1234', 'MFMS / ASFM', 'Technician', true),
+  ('Sukhwinder', 'sukhwinder@circuitlosail.com', '1234', 'MFMS / ASFM', 'Technician', true),
+  ('Osama', 'osama@circuitlosail.com', '1234', 'MFMS / ASFM', 'Technician', true),
+  ('Sabu', 'sabu@circuitlosail.com', '1234', 'MFMS / ASFM', 'Technician', true)
+ON CONFLICT (email) DO UPDATE SET
+  full_name = EXCLUDED.full_name,
+  password_pin = EXCLUDED.password_pin,
+  role = EXCLUDED.role,
+  active = true;
+
+-- Keep the existing helpdesk admin account active as Head with PIN 1234.
+UPDATE staff_accounts
+SET role = 'Head', password_pin = '1234', active = true
+WHERE email = 'op.helpdesk@lcsc.qa';
