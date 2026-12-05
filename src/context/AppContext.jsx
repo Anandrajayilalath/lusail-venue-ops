@@ -7,10 +7,25 @@ import { notifyIssueAssigned, notifyEventTaskAssigned, notifyPpmDue } from '@/ut
 /** @type {import('react').Context<any>} */
 const AppContext = createContext(null);
 
+const STORAGE_USER_KEY = 'lic_current_user';
+
 export function AppProvider({ children }) {
   const [settings, setSettings] = useState(null);
-  const [isStaff, setIsStaff] = useState(false);
-  const [currentUser, setCurrentUser] = useState(null);
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_USER_KEY);
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [isStaff, setIsStaff] = useState(() => {
+    try {
+      return Boolean(localStorage.getItem(STORAGE_USER_KEY));
+    } catch {
+      return false;
+    }
+  });
   const [staffAccounts, setStaffAccounts] = useState([]);
   const [moduleVisibility, setModuleVisibility] = useState(null);
   const [buildingLocations, setBuildingLocations] = useState({});
@@ -65,7 +80,7 @@ export function AppProvider({ children }) {
     })();
   }, []);
 
-    const showSystemAlert = async (title, body) => {
+  const showSystemAlert = async (title, body) => {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
     try {
       if ('serviceWorker' in navigator) {
@@ -101,7 +116,7 @@ export function AppProvider({ children }) {
         setIssues(latest);
         const mine = latest.filter((t) => {
           if (t.status === 'Closed' || t.status === 'Verified & Closed') return false;
-          const tech = (t.concernedPerson || t.assignedTo || '').trim().toLowerCase();
+          const tech = (t.assignedTech || t.concernedPerson || t.assignedTo || '').trim().toLowerCase();
           const email = (t.concernedEmail || '').trim().toLowerCase();
           return (myName && tech === myName) || (myEmail && email === myEmail);
         });
@@ -125,7 +140,6 @@ export function AppProvider({ children }) {
     const timer = setInterval(checkAssignments, 15000);
     return () => clearInterval(timer);
   }, [currentUser]);
-
 
   const isManager = (user) => !!user && ['Head', 'Supervisor'].includes(user.role);
 
@@ -154,15 +168,19 @@ export function AppProvider({ children }) {
       // email sign-in matches the staff accounts table case-insensitively.
       async login(pin) {
         if (String(pin).trim() === '1234') {
+          const user = { fullName: 'Administrator', email: '', team: 'Operations', role: 'Head' };
           setIsStaff(true);
-          setCurrentUser({ fullName: 'Administrator', email: '', team: 'Operations', role: 'Head' });
+          setCurrentUser(user);
+          try { localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(user)); } catch { /* ignore */ }
           return true;
         }
         try {
           const s = await ticketService.getSettings();
           if (pin !== s.staffPin) return false;
+          const user = { fullName: 'Administrator', email: '', team: 'Operations', role: 'Head' };
           setIsStaff(true);
-          setCurrentUser({ fullName: 'Administrator', email: '', team: 'Operations', role: 'Head' });
+          setCurrentUser(user);
+          try { localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(user)); } catch { /* ignore */ }
           return true;
         } catch {
           return false;
@@ -176,11 +194,13 @@ export function AppProvider({ children }) {
         if (!account || account.passwordPin !== password.trim()) return false;
         setIsStaff(true);
         setCurrentUser(account);
+        try { localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(account)); } catch { /* ignore */ }
         return true;
       },
       logout() {
         setIsStaff(false);
         setCurrentUser(null);
+        try { localStorage.removeItem(STORAGE_USER_KEY); } catch { /* ignore */ }
       },
       async updateSettings(patch) {
         const next = await ticketService.saveSettings(patch);
@@ -205,7 +225,13 @@ export function AppProvider({ children }) {
       async updateStaffAccount(id, patch) {
         const updated = await adminService.updateStaffAccount(id, patch);
         setStaffAccounts((list) => list.map((a) => (a.id === id ? updated : a)));
-        setCurrentUser((u) => (u && u.id === id ? updated : u));
+        setCurrentUser((u) => {
+          if (u && u.id === id) {
+            try { localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(updated)); } catch { /* ignore */ }
+            return updated;
+          }
+          return u;
+        });
         return updated;
       },
       async deleteStaffAccount(id) {
