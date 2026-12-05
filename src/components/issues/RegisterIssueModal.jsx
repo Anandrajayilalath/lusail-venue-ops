@@ -5,6 +5,7 @@ import { PhotoPicker } from '@/components/ui/PhotoPicker';
 import { UnitSelectorGrid } from '@/components/issues/UnitSelectorGrid';
 import { useApp } from '@/context/AppContext';
 import { PRIORITIES } from '@/data/masterLists';
+import { MANAGER_ROLES } from '@/services/adminService';
 import { getUnitGrid } from '@/data/unitGrids';
 import { notifyBody, whatsappUrl, emailUrl, copyToClipboard, locationPath } from '@/utils/format';
 
@@ -21,6 +22,8 @@ const empty = {
   description: '',
   priority: 'Medium',
   essential: false,
+  taskCategory: 'CM',
+  assignedTech: '',
   assignedOwner: '',
   concernedName: '',
   concernedEmail: '',
@@ -28,7 +31,7 @@ const empty = {
 };
 
 export function RegisterIssueModal({ open, onClose }) {
-  const { lists, issues, createIssue, subLocationSuggestions, buildingLocations, currentUser } = useApp();
+  const { lists, issues, createIssue, subLocationSuggestions, buildingLocations, currentUser, staffAccounts } = useApp();
   const [form, setForm] = useState(empty);
   const [issuePhoto, setIssuePhoto] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -36,6 +39,8 @@ export function RegisterIssueModal({ open, onClose }) {
   const [created, setCreated] = useState(null);
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const technicians = staffAccounts.filter((a) => a.active && a.role === 'Technician');
+  const isManager = MANAGER_ROLES.includes(currentUser?.role);
 
   // Auto-fill the assigned owner with the logged-in user's team when provided.
   const openModal = () => {
@@ -359,7 +364,19 @@ export function RegisterIssueModal({ open, onClose }) {
             onChange={setIssuePhoto}
           />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Field label="Task Category" required>
+              <Select
+                value={form.taskCategory}
+                onChange={(e) => set('taskCategory', e.target.value)}
+              >
+                {['CM', 'General Requirement', 'Event Delivery'].map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </Select>
+            </Field>
             <Field label="Priority" required>
               <Select
                 value={form.priority}
@@ -386,6 +403,22 @@ export function RegisterIssueModal({ open, onClose }) {
               </Select>
             </Field>
           </div>
+
+          {isManager && (
+            <Field label="Assign Technician" hint="Optional — routes the ticket to their My Assigned Tasks view">
+              <Select
+                value={form.assignedTech}
+                onChange={(e) => set('assignedTech', e.target.value)}
+              >
+                <option value="">— Select technician —</option>
+                {technicians.map((t) => (
+                  <option key={t.id} value={t.fullName}>
+                    {t.fullName}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
 
           <label className="flex items-center gap-3 rounded-xl border border-slate-700 bg-slate-800/40 px-3.5 py-3 cursor-pointer">
             <input

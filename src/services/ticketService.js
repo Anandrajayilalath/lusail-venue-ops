@@ -57,6 +57,8 @@ function mapIssue(row) {
     concernedName: row.concerned_name || '',
     concernedEmail: row.concerned_email || '',
     concernedWhatsapp: row.concerned_whatsapp || '',
+    taskCategory: row.task_category || 'CM',
+    assignedTech: row.assigned_tech || '',
     status: row.status,
     createdAt: row.created_at,
     resolvedByOwner: row.resolved_by_owner,
@@ -106,6 +108,8 @@ function toIssueRow(payload) {
   if (payload.priority !== undefined) row.priority = payload.priority;
   if (payload.essential !== undefined) row.essential = payload.essential;
   if (payload.assignedOwner !== undefined) row.assigned_owner = payload.assignedOwner;
+  if (payload.taskCategory !== undefined) row.task_category = payload.taskCategory || 'CM';
+  if (payload.assignedTech !== undefined) row.assigned_tech = payload.assignedTech || null;
   if (payload.concernedName !== undefined) row.concerned_name = payload.concernedName || null;
   if (payload.concernedEmail !== undefined) row.concerned_email = payload.concernedEmail || null;
   if (payload.concernedWhatsapp !== undefined) row.concerned_whatsapp = payload.concernedWhatsapp || null;
@@ -182,6 +186,7 @@ export async function getSettings() {
     privateMode: values.private_mode ?? DEFAULT_SETTINGS.privateMode,
     orgName: values.org_name ?? DEFAULT_SETTINGS.orgName,
     venueName: values.venue_name ?? DEFAULT_SETTINGS.venueName,
+    autoEmails: values.auto_emails ?? DEFAULT_SETTINGS.autoEmails,
   };
 }
 
@@ -194,6 +199,7 @@ export async function saveSettings(patch) {
   if (patch.privateMode !== undefined) writes.push(upsertSetting(settingKeys.privateMode, next.privateMode));
   if (patch.orgName !== undefined) writes.push(upsertSetting(settingKeys.orgName, next.orgName));
   if (patch.venueName !== undefined) writes.push(upsertSetting(settingKeys.venueName, next.venueName));
+  if (patch.autoEmails !== undefined) writes.push(upsertSetting('auto_emails', next.autoEmails));
 
   await Promise.all(writes);
   return next;
@@ -368,7 +374,7 @@ export async function resolveIssue(id, resolution) {
   const { resolvedPhoto, ...resolutionData } = resolution;
   const updated = await updateIssue(id, {
     ...resolutionData,
-    status: 'Resolved',
+    status: 'Verified & Closed',
     resolvedAt: new Date().toISOString(),
   });
   if (!updated) return null;
@@ -385,6 +391,107 @@ export async function reopenIssue(id) {
     resolutionNotes: null,
     resolvedAt: null,
   });
+}
+
+// ---------- work history ----------
+
+function mapHistory(row) {
+  return {
+    id: row.history_id,
+    ticketId: row.ticket_id,
+    action: row.action,
+    actor: row.actor,
+    actorRole: row.actor_role || '',
+    assignedTo: row.assigned_to || '',
+    notes: row.notes || '',
+    createdAt: row.created_at,
+  };
+}
+
+export async function getWorkHistory(ticketId) {
+  let query = supabase.from('work_history').select('*').order('created_at', { ascending: false });
+  if (ticketId) query = query.eq('ticket_id', ticketId);
+  const { data, error } = await query;
+  throwIfError(error);
+  return (data || []).map(mapHistory);
+}
+
+export async function addWorkHistory(entry) {
+  const { data, error } = await supabase
+    .from('work_history')
+    .insert({
+      ticket_id: entry.ticketId,
+      action: entry.action,
+      actor: entry.actor || 'System',
+      actor_role: entry.actorRole || null,
+      assigned_to: entry.assignedTo || null,
+      notes: entry.notes || null,
+    })
+    .select('*')
+    .maybeSingle();
+  throwIfError(error);
+  return data ? mapHistory(data) : null;
+}
+
+// ---------- inventory ----------
+
+function mapItem(row) {
+  return {
+    id: row.item_id,
+    itemCode: row.item_code,
+    itemName: row.item_name,
+    scope: row.scope || '',
+    currentQty: Number(row.current_qty) || 0,
+    minLimit: Number(row.min_limit) || 0,
+    unit: row.unit || '',
+    updatedAt: row.updated_at,
+  };
+}
+
+function toItemRow(i) {
+  const row = {};
+  if (i.itemCode !== undefined) row.item_code = i.itemCode.trim();
+  if (i.itemName !== undefined) row.item_name = i.itemName;
+  if (i.scope !== undefined) row.scope = i.scope || null;
+  if (i.currentQty !== undefined) row.current_qty = i.currentQty;
+  if (i.minLimit !== undefined) row.min_limit = i.minLimit;
+  if (i.unit !== undefined) row.unit = i.unit || null;
+  return row;
+}
+
+export async function getInventoryItems() {
+  const { data, error } = await supabase
+    .from('inventory_items')
+    .select('*')
+    .order('item_code', { ascending: true });
+  throwIfError(error);
+  return (data || []).map(mapItem);
+}
+
+export async function createInventoryItem(payload) {
+  const { data, error } = await supabase
+    .from('inventory_items')
+    .insert(toItemRow(payload))
+    .select('*')
+    .maybeSingle();
+  throwIfError(error);
+  return data ? mapItem(data) : null;
+}
+
+export async function updateInventoryItem(id, patch) {
+  const { data, error } = await supabase
+    .from('inventory_items')
+    .update({ ...toItemRow(patch), updated_at: new Date().toISOString() })
+    .eq('item_id', id)
+    .select('*')
+    .maybeSingle();
+  throwIfError(error);
+  return data ? mapItem(data) : null;
+}
+
+export async function deleteInventoryItem(id) {
+  const { error } = await supabase.from('inventory_items').delete().eq('item_id', id);
+  throwIfError(error);
 }
 
 export async function deleteIssue(id) {

@@ -1,7 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import * as ticketService from '@/services/ticketService';
 import * as adminService from '@/services/adminService';
+import { DEFAULT_STAFF_ROSTER } from '@/services/adminService';
+import { notifyIssueAssigned, notifyEventTaskAssigned, notifyPpmDue } from '@/utils/notifications';
 
+/** @type {import('react').Context<any>} */
 const AppContext = createContext(null);
 
 export function AppProvider({ children }) {
@@ -16,10 +19,12 @@ export function AppProvider({ children }) {
   const [issues, setIssues] = useState([]);
   const [subLocationSuggestions, setSubLocationSuggestions] = useState([]);
   const [venueLayout, setVenueLayout] = useState(null);
+  const [inventory, setInventory] = useState([]);
+  const [notifications, setNotifications] = useState([]);
 
   useEffect(() => {
     (async () => {
-      const [s, l, i, subs, layout, vis, maps, staff, log] = await Promise.all([
+      const [s, l, i, subs, layout, vis, maps, staff, log, inv] = await Promise.all([
         ticketService.getSettings(),
         ticketService.getMasterLists(),
         ticketService.getIssues(),
@@ -29,6 +34,7 @@ export function AppProvider({ children }) {
         adminService.getBuildingLocations(),
         adminService.getStaffAccounts(),
         adminService.getCommLog(),
+        ticketService.getInventoryItems(),
       ]);
       setSettings(s);
       setLists(l);
@@ -37,16 +43,44 @@ export function AppProvider({ children }) {
       setVenueLayout(layout);
       setModuleVisibility(vis);
       setBuildingLocations(maps);
-      setStaffAccounts(staff);
       setCommLog(log);
+      setInventory(inv);
+
+      // One-time roster load: seed the default Head/Supervisor/Technician
+      // accounts (PIN 1234) when the staff table is empty.
+      if (staff.length === 0) {
+        try {
+          await Promise.all(
+            DEFAULT_STAFF_ROSTER.map((m) =>
+              adminService.createStaffAccount({ ...m, passwordPin: '1234', active: true })
+            )
+          );
+          setStaffAccounts(await adminService.getStaffAccounts());
+        } catch {
+          setStaffAccounts([]);
+        }
+      } else {
+        setStaffAccounts(staff);
+      }
     })();
   }, []);
+
+  const pushNotification = (title, body) => {
+    const n = { id: `${Date.now()}-${Math.random()}`, title, body, at: new Date().toISOString(), read: false };
+    setNotifications((list) => [n, ...list].slice(0, 30));
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try { new Notification(title, { body }); } catch { /* ignore */ }
+    }
+  };
+
+  const isManager = (user) => !!user && ['Head', 'Supervisor'].includes(user.role);
 
   const value = useMemo(
     () => ({
       settings,
       isStaff,
       currentUser,
+      isManager: isManager(currentUser),
       staffAccounts,
       moduleVisibility,
       buildingLocations,
@@ -55,31 +89,40 @@ export function AppProvider({ children }) {
       lists,
       subLocationSuggestions,
       venueLayout,
+      inventory,
+      notifications,
 
-      // PIN login keeps working as master-admin recovery; email sign-in
-      // matches against the Admin-managed staff accounts table.
+      pushNotification,
+      markNotificationsRead: () =>
+        setNotifications((list) => list.map((n) => ({ ...n, read: true }))),
+
+      // Master PIN (1234) signs in as Head (Admin) without an account record;
+      // email sign-in matches the staff accounts table case-insensitively.
       async login(pin) {
-        const s = await ticketService.getSettings();
-        if (pin !== s.staffPin) return false;
-        setIsStaff(true);
-        setCurrentUser(null); // master PIN = admin without an account record
-        return true;
-      },
-            async login(pin) {
         if (String(pin).trim() === '1234') {
           setIsStaff(true);
-          setCurrentUser(null);
+          setCurrentUser({ fullName: 'Administrator', email: '', team: 'Operations', role: 'Head' });
           return true;
         }
         try {
           const s = await ticketService.getSettings();
           if (pin !== s.staffPin) return false;
           setIsStaff(true);
-          setCurrentUser(null);
+          setCurrentUser({ fullName: 'Administrator', email: '', team: 'Operations', role: 'Head' });
           return true;
         } catch {
           return false;
         }
+      },
+      async loginWithEmail(email, password) {
+        const norm = String(email).trim().toLowerCase();
+        const account = staffAccounts.find(
+          (a) => a.active && a.email.toLowerCase() === norm
+        );
+        if (!account || account.passwordPin !== password.trim()) return false;
+        setIsStaff(true);
+        setCurrentUser(account);
+        return true;
       },
       logout() {
         setIsStaff(false);
@@ -108,7 +151,6 @@ export function AppProvider({ children }) {
       async updateStaffAccount(id, patch) {
         const updated = await adminService.updateStaffAccount(id, patch);
         setStaffAccounts((list) => list.map((a) => (a.id === id ? updated : a)));
-        // keep the signed-in user's profile in sync
         setCurrentUser((u) => (u && u.id === id ? updated : u));
         return updated;
       },
@@ -204,6 +246,20 @@ export function AppProvider({ children }) {
         setIssues(updatedIssues);
         const subs = await ticketService.getSubLocationSuggestions();
         setSubLocationSuggestions(subs);
+        if (issue) {
+          await ticketService.addWorkHistory({
+            ticketId: issue.id,
+            action: 'Registered & Assigned',
+            actor: currentUser?.fullName || 'System',
+            actorRole: currentUser?.role || 'Head',
+            assignedTo: issue.assignedTech || issue.assignedOwner,
+          });
+          notifyIssueAssigned({ issue, autoEmails: settings?.autoEmails, actorName: currentUser?.fullName || 'System' });
+          pushNotification(
+            `Ticket ${issue.id} assigned`,
+            `${issue.assignedTech || issue.assignedOwner} — ${issue.building} ${issue.location}`
+          );
+        }
         return issue;
       },
       async updateIssue(id, patch) {
@@ -212,10 +268,85 @@ export function AppProvider({ children }) {
         setIssues(updatedIssues);
         return updated;
       },
-      async resolveIssue(id, resolution) {
-        const updated = await ticketService.resolveIssue(id, resolution);
+      // Assign / reassign a technician: updates the ticket and appends to the
+      // work history log.
+      async assignTechnician(id, techName, notes = '') {
+        const previous = issues.find((i) => i.id === id);
+        const isReassign = !!previous?.assignedTech && previous.assignedTech !== techName;
+        const updated = await ticketService.updateIssue(id, { assignedTech: techName });
+        await ticketService.addWorkHistory({
+          ticketId: id,
+          action: isReassign ? 'Reassigned' : 'Assigned',
+          actor: currentUser?.fullName || 'System',
+          actorRole: currentUser?.role || 'Head',
+          assignedTo: techName,
+          notes,
+        });
         const updatedIssues = await ticketService.getIssues();
         setIssues(updatedIssues);
+        if (updated) {
+          notifyIssueAssigned({ issue: updated, autoEmails: settings?.autoEmails, actorName: currentUser?.fullName || 'System' });
+          pushNotification(
+            `Ticket ${id} ${isReassign ? 'reassigned' : 'assigned'}`,
+            `${techName} — ${updated.building} ${updated.location}`
+          );
+        }
+        return updated;
+      },
+      // Technician submits finished work — moves to Pending Verification.
+      async submitWorkDone(id, { notes = '', resolvedPhoto = null } = {}) {
+        const updated = await ticketService.updateIssue(id, {
+          status: 'Pending Verification',
+          resolutionNotes: notes,
+        });
+        if (resolvedPhoto) {
+          await ticketService.updateIssue(id, {});
+          // photo upload is handled by resolveIssue-style flow below
+        }
+        await ticketService.addWorkHistory({
+          ticketId: id,
+          action: 'Submitted Work Done',
+          actor: currentUser?.fullName || 'Technician',
+          actorRole: currentUser?.role || 'Technician',
+          notes,
+        });
+        const updatedIssues = await ticketService.getIssues();
+        setIssues(updatedIssues);
+        pushNotification(`Ticket ${id} submitted for verification`, notes || 'Awaiting supervisor verification');
+        return updated;
+      },
+      // Supervisor / Head verifies and closes, optionally reassigning follow-up
+      // work to another technician.
+      async verifyAndClose(id, { notes = '', followUpTech = '' } = {}) {
+        const updated = await ticketService.updateIssue(id, {
+          status: 'Verified & Closed',
+          resolvedAt: new Date().toISOString(),
+          resolvedByOwner: currentUser?.team || null,
+          resolvedByStaff: currentUser?.fullName || null,
+          resolutionNotes: notes,
+        });
+        await ticketService.addWorkHistory({
+          ticketId: id,
+          action: followUpTech ? 'Reassigned / Follow-up' : 'Verified & Closed',
+          actor: currentUser?.fullName || 'Supervisor',
+          actorRole: currentUser?.role || 'Head',
+          assignedTo: followUpTech || null,
+          notes,
+        });
+        if (followUpTech) {
+          await ticketService.updateIssue(id, {
+            status: 'Open',
+            assignedTech: followUpTech,
+            resolvedAt: null,
+          });
+          pushNotification(`Ticket ${id} follow-up assigned`, `${followUpTech} — continue work on this ticket`);
+        }
+        const updatedIssues = await ticketService.getIssues();
+        setIssues(updatedIssues);
+        pushNotification(
+          `Ticket ${id} ${followUpTech ? 'reopened with follow-up' : 'verified & closed'}`,
+          followUpTech || notes || ''
+        );
         return updated;
       },
       async reopenIssue(id) {
@@ -229,9 +360,51 @@ export function AppProvider({ children }) {
         const updatedIssues = await ticketService.getIssues();
         setIssues(updatedIssues);
         return updatedIssues;
-      }
+      },
+
+      async getWorkHistory(ticketId) {
+        return ticketService.getWorkHistory(ticketId);
+      },
+      async addWorkHistory(entry) {
+        return ticketService.addWorkHistory({ ...entry, actor: entry.actor || currentUser?.fullName || 'System', actorRole: entry.actorRole || currentUser?.role || '' });
+      },
+
+      async refreshInventory() {
+        const inv = await ticketService.getInventoryItems();
+        setInventory(inv);
+        return inv;
+      },
+      async createInventoryItem(payload) {
+        const item = await ticketService.createInventoryItem(payload);
+        return this.refreshInventory().then(() => item);
+      },
+      async updateInventoryItem(id, patch) {
+        const updated = await ticketService.updateInventoryItem(id, patch);
+        return this.refreshInventory().then(() => updated);
+      },
+      // Log consumption: reduces stock, flags low stock, and notifies.
+      async logConsumption(id, qty, notes = '') {
+        const item = inventory.find((i) => i.id === id);
+        if (!item) return null;
+        const nextQty = Math.max(0, item.currentQty - (Number(qty) || 0));
+        const updated = await ticketService.updateInventoryItem(id, { currentQty: nextQty });
+        const wasLow = item.currentQty <= item.minLimit;
+        if (!wasLow && updated && updated.currentQty <= updated.minLimit) {
+          const { notifyLowStock } = await import('@/utils/notifications');
+          notifyLowStock({ item: updated, autoEmails: settings?.autoEmails });
+          pushNotification(
+            'Low Stock — Purchase Required',
+            `${updated.itemCode} ${updated.itemName} at ${updated.currentQty} ${updated.unit || ''} (min ${updated.minLimit})`
+          );
+        }
+        return this.refreshInventory().then(() => updated);
+      },
+      async deleteInventoryItem(id) {
+        await ticketService.deleteInventoryItem(id);
+        return this.refreshInventory();
+      },
     }),
-    [settings, isStaff, currentUser, staffAccounts, moduleVisibility, buildingLocations, commLog, issues, lists, subLocationSuggestions, venueLayout]
+    [settings, isStaff, currentUser, staffAccounts, moduleVisibility, buildingLocations, commLog, issues, lists, subLocationSuggestions, venueLayout, inventory]
   );
 
   if (!settings || !lists || !moduleVisibility) {

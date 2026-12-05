@@ -29,11 +29,14 @@ export function priorityClasses(priority) {
 export function statusClasses(status) {
   switch (status) {
     case 'Resolved':
+    case 'Verified & Closed':
       return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40';
     case 'Closed':
       return 'bg-slate-500/15 text-slate-300 border-slate-500/40';
     case 'In Progress':
       return 'bg-violet-500/15 text-violet-300 border-violet-500/40';
+    case 'Pending Verification':
+      return 'bg-amber-500/15 text-amber-300 border-amber-500/40';
     default:
       return 'bg-rose-500/15 text-rose-300 border-rose-500/40';
   }
@@ -52,6 +55,7 @@ export function notifyBody(issue) {
     : 'Not essential';
   return [
     `Ticket ID: ${issue.id}`,
+    `Category: ${issue.taskCategory || 'CM'}`,
     `Location Path: ${locationPath(issue) || '—'}`,
     `Building / Area: ${issue.building}`,
     `Location: ${issue.location}`,
@@ -64,6 +68,8 @@ export function notifyBody(issue) {
     `Priority: ${issue.priority}`,
     essentialLine,
     `Assigned Owner: ${issue.assignedOwner}`,
+    issue.assignedTech ? `Assigned Technician: ${issue.assignedTech}` : '',
+    issue.issuePhotoUrl ? `Issue Photo: ${issue.issuePhotoUrl}` : '',
     `Concerned Person: ${issue.concernedName || '—'}`,
     `Description: ${issue.description}`,
   ].join('\n');

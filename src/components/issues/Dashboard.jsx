@@ -3,7 +3,7 @@ import { ClipboardList, Clock3, Activity, CheckCircle2 } from 'lucide-react';
 export function Dashboard({ issues }) {
   const total = issues.length;
   const completed = issues.filter(
-    (i) => i.status === 'Resolved' || i.status === 'Closed'
+    (i) => i.status === 'Verified & Closed' || i.status === 'Resolved' || i.status === 'Closed'
   ).length;
   const pending = total - completed;
   const ongoing = issues.filter((i) => i.status === 'In Progress').length;

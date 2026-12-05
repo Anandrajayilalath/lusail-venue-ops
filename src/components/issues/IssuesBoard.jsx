@@ -6,7 +6,7 @@ import { Filters } from '@/components/issues/Filters';
 import { TicketCard } from '@/components/issues/TicketCard';
 import { RegisterIssueModal } from '@/components/issues/RegisterIssueModal';
 import { ResolveModal } from '@/components/issues/ResolveModal';
-import { Button, EmptyState, Input } from '@/components/ui/Primitives';
+import { Button, EmptyState, Input, Select } from '@/components/ui/Primitives';
 
 export function IssuesBoard() {
   const { issues, settings, isStaff, lists } = useApp();
@@ -19,6 +19,7 @@ export function IssuesBoard() {
     owner: '',
     resolvedByOwner: '',
     priority: '',
+    taskCategory: '',
     reportedDate: '',
     essentialOnly: false,
   });
@@ -50,6 +51,7 @@ export function IssuesBoard() {
       .filter((i) =>
         filters.resolvedByOwner ? i.resolvedByOwner === filters.resolvedByOwner : true
       )
+        .filter((i) => (filters.taskCategory ? (i.taskCategory || 'CM') === filters.taskCategory : true))
       .filter((i) => (filters.priority ? i.priority === filters.priority : true))
       .filter((i) =>
         filters.reportedDate ? dateKey(i.createdAt) === filters.reportedDate : true
@@ -114,6 +116,19 @@ export function IssuesBoard() {
           </Button>
         )}
       </div>
+
+      <Select
+        value={filters.taskCategory}
+        onChange={(e) => setFilters((f) => ({ ...f, taskCategory: e.target.value }))}
+        className="text-xs py-1.5 w-auto"
+      >
+        <option value="">All Categories</option>
+        {['CM', 'General Requirement', 'Event Delivery'].map((c) => (
+          <option key={c} value={c}>
+            {c}
+          </option>
+        ))}
+      </Select>
 
       <Filters
         issues={baseIssues}

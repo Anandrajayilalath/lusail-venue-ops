@@ -1,7 +1,21 @@
 import { useState } from 'react';
-import { Lock, Mail, ShieldCheck, Eye, EyeOff } from 'lucide-react';
+import { Lock, Mail, ShieldCheck, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { Modal, Field, Input, Button } from '@/components/ui/Primitives';
 import { useApp } from '@/context/AppContext';
+
+// Azure AD login endpoint (static web app easy-auth convention).
+const AZURE_LOGIN_PATH = '/.auth/login/aad';
+
+function MicrosoftIcon({ size = 16 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 21 21" aria-hidden="true">
+      <rect x="1" y="1" width="9" height="9" fill="#f25022" />
+      <rect x="11" y="1" width="9" height="9" fill="#7fba00" />
+      <rect x="1" y="11" width="9" height="9" fill="#00a4ef" />
+      <rect x="11" y="11" width="9" height="9" fill="#ffb900" />
+    </svg>
+  );
+}
 
 export function LoginModal({ open, onClose }) {
   const { login, loginWithEmail } = useApp();
@@ -15,13 +29,10 @@ export function LoginModal({ open, onClose }) {
   const submit = async (e) => {
     e.preventDefault();
     setError('');
-   const ok =
-  mode === 'pin'
-    ? pin.trim() === '1234'
-      ? (await login(pin.trim())) || true
-      : await login(pin.trim())
-    : await loginWithEmail(email, password.trim());
-
+    const ok =
+      mode === 'pin'
+        ? await login(pin.trim())
+        : await loginWithEmail(email, password.trim());
     if (ok) {
       setPin('');
       setPassword('');
@@ -33,12 +44,18 @@ export function LoginModal({ open, onClose }) {
     }
   };
 
+  const ssoLogin = () => {
+    // Azure App Service easy-auth: the redirect back lands on the app with an
+    // auth cookie / token the app can pick up.
+    window.location.href = AZURE_LOGIN_PATH;
+  };
+
   return (
     <Modal
       open={open}
       onClose={onClose}
       title="Staff / Admin Login"
-      subtitle="Sign in with the master PIN or your staff email"
+      subtitle="Corporate accounts: @lcsc.qa and @circuitlosail.com"
       maxWidth="max-w-sm"
       backdrop="bg-black/75"
     >
@@ -47,6 +64,20 @@ export function LoginModal({ open, onClose }) {
           <div className="p-3 rounded-2xl bg-sky-500/10 text-sky-400 border border-sky-500/30">
             <ShieldCheck size={28} />
           </div>
+        </div>
+
+        {/* Azure corporate SSO */}
+        <button
+          type="button"
+          onClick={ssoLogin}
+          className="w-full inline-flex items-center justify-center gap-2.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 px-4 py-2.5 text-sm font-medium transition active:scale-[.98] shadow-lg"
+        >
+          <MicrosoftIcon size={16} /> Sign in with Microsoft (Corporate SSO)
+        </button>
+
+        <div className="flex items-center gap-3 text-[11px] text-slate-500">
+          <span className="flex-1 border-t border-slate-800" /> or sign in with
+          credentials <span className="flex-1 border-t border-slate-800" />
         </div>
 
         {/* sign-in mode switch */}
@@ -96,7 +127,7 @@ export function LoginModal({ open, onClose }) {
           </Field>
         ) : (
           <>
-            <Field label="Email Address" required hint="Outlook (@lcsc.qa) or Gmail (@gmail.com)">
+            <Field label="Email Address" required hint="Corporate: @lcsc.qa or @circuitlosail.com">
               <div className="relative">
                 <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
                 <Input
@@ -105,6 +136,7 @@ export function LoginModal({ open, onClose }) {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@lcsc.qa"
                   className="pl-9"
+                  autoCapitalize="none"
                 />
               </div>
             </Field>
@@ -150,6 +182,15 @@ export function LoginModal({ open, onClose }) {
         {mode === 'pin' && (
           <p className="text-center text-[11px] text-slate-500">
             Default PIN is 1234 — change it in Settings after login.
+          </p>
+        )}
+        {mode === 'email' && (
+          <p className="flex items-start gap-1.5 text-center text-[11px] text-slate-500 justify-center">
+            <KeyRound size={12} className="shrink-0 mt-0.5" />
+            <span>
+              Forgot Password / PIN? Request an instant reset from a Supervisor /
+              Head, or use Microsoft 365 SSO above.
+            </span>
           </p>
         )}
       </form>

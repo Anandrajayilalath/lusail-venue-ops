@@ -35,6 +35,7 @@ function mapTask(row) {
     eventDate: row.event_date,
     prepStartDate: row.prep_start_date || row.event_date,
     status: row.status,
+    assignedTech: row.assigned_tech || '',
     procurementId: row.procurement_id,
   };
 }
@@ -69,6 +70,7 @@ function toTaskRow(t) {
     event_date: t.eventDate,
     prep_start_date: t.prepStartDate || null,
     status: t.status || 'Open',
+    assigned_tech: t.assignedTech || null,
     procurement_id: t.procurementId ?? null,
   };
 }

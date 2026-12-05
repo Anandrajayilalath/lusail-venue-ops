@@ -17,7 +17,7 @@
  * @property {string} concernedName
  * @property {string} concernedEmail
  * @property {string} concernedWhatsapp
- * @property {'Open'|'In Progress'|'Resolved'|'Closed'} status
+ * @property {'Open'|'In Progress'|'Pending Verification'|'Verified & Closed'} status
  * @property {string} createdAt       ISO timestamp
  * @property {string|null} resolvedByOwner
  * @property {string|null} resolvedByStaff
@@ -31,11 +31,19 @@
  * @property {boolean} privateMode   When true, public visitors see nothing
  * @property {string} orgName
  * @property {string} venueName
+ * @property {{enabled: boolean, recipients: string[]}} autoEmails
  */
+
+export const DEFAULT_AUTO_EMAIL_RECIPIENTS = [
+  'r.manzur@lcsc.qa',
+  'OP.helpdesk@lcsc.qa',
+  'operations@circuitlosail.com',
+];
 
 export const DEFAULT_SETTINGS = {
   staffPin: '1234',
-  privateMode: false,
+  privateMode: true,
   orgName: 'Lusail International Circuit',
   venueName: 'Lusail International Circuit',
+  autoEmails: { enabled: false, recipients: [...DEFAULT_AUTO_EMAIL_RECIPIENTS] },
 };

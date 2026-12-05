@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { Plus, Trash2, Pencil, UserCog } from 'lucide-react';
 import { Modal, Field, Input, Select, Button, Badge, EmptyState } from '@/components/ui/Primitives';
 import { useApp } from '@/context/AppContext';
-import { STAFF_TEAMS, STAFF_ROLES } from '@/services/adminService';
+import { STAFF_TEAMS, STAFF_ROLES, MANAGER_ROLES } from '@/services/adminService';
 
 const emptyForm = {
   fullName: '',
   email: '',
-  passwordPin: '',
+  passwordPin: '1234',
   team: 'Operations',
-  role: 'Authorized Staff',
+  role: 'Technician',
   active: true,
 };
 
@@ -73,9 +73,11 @@ export function StaffUserAccounts() {
                   <td className="px-3 py-2">
                     <Badge
                       className={
-                        a.role === 'Admin'
+                        a.role === 'Head'
                           ? 'bg-violet-500/15 text-violet-300 border-violet-500/40'
-                          : 'bg-sky-500/15 text-sky-300 border-sky-500/40'
+                          : a.role === 'Supervisor'
+                          ? 'bg-sky-500/15 text-sky-300 border-sky-500/40'
+                          : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
                       }
                     >
                       {a.role}
@@ -102,8 +104,18 @@ export function StaffUserAccounts() {
                       </button>
                       <button
                         onClick={() => {
+                          if (confirm(`Reset ${a.fullName}'s password/PIN to 1234? They must change it after signing in.`)) {
+                            updateStaffAccount(a.id, { passwordPin: '1234' });
+                          }
+                        }}
+                        className="px-2 py-1 rounded text-[11px] text-amber-300 hover:bg-amber-500/10"
+                        title="One-click reset to 1234"
+                      >
+                        Reset PIN
+                      </button>
+                      <button
+                        onClick={() => {
                           if (confirm(`Deactivate or delete ${a.fullName}?`)) {
-                            // Deactivate first (keeps history); hold Delete to remove.
                             if (a.active) {
                               updateStaffAccount(a.id, { active: false });
                             } else if (confirm(`Permanently delete ${a.fullName}?`)) {
@@ -159,7 +171,7 @@ function StaffModal({ open, initial, onClose, onSubmit, error }) {
       open={open}
       onClose={onClose}
       title={initial ? 'Edit Staff Account' : 'Add Staff Account'}
-      subtitle="Approved sign-in for Outlook / Gmail staff users"
+      subtitle="Corporate sign-in for @lcsc.qa / @circuitlosail.com staff"
       maxWidth="max-w-md"
     >
       <form
@@ -172,15 +184,16 @@ function StaffModal({ open, initial, onClose, onSubmit, error }) {
         <Field label="Full Name" required>
           <Input value={form.fullName} onChange={(e) => set('fullName', e.target.value)} />
         </Field>
-        <Field label="Email Address" required hint="Outlook (@lcsc.qa) or Gmail (@gmail.com)">
+        <Field label="Email Address" required hint="Corporate: @lcsc.qa or @circuitlosail.com">
           <Input
             type="email"
             value={form.email}
             onChange={(e) => set('email', e.target.value)}
             placeholder="name@lcsc.qa"
+            autoCapitalize="none"
           />
         </Field>
-        <Field label="Password / PIN" required>
+        <Field label="Password / PIN" required hint="Default 1234 — staff can change after sign-in">
           <Input
             value={form.passwordPin}
             onChange={(e) => set('passwordPin', e.target.value)}

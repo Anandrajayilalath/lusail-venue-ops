@@ -14,7 +14,36 @@ export const STAFF_TEAMS = [
   'Marcomm',
 ];
 
-export const STAFF_ROLES = ['Admin', 'Authorized Staff'];
+export const STAFF_ROLES = ['Head', 'Supervisor', 'Technician'];
+
+// Roles allowed to manage staff accounts and verify/close tickets.
+export const MANAGER_ROLES = ['Head', 'Supervisor'];
+
+// Accepted corporate email domains for internal sign-in.
+export const CORPORATE_DOMAINS = ['lcsc.qa', 'circuitlosail.com'];
+
+export function isCorporateEmail(email) {
+  const domain = String(email || '').split('@')[1]?.toLowerCase();
+  return CORPORATE_DOMAINS.includes(domain);
+}
+
+// Default roster loaded once when the staff table is empty (PIN 1234 for all).
+export const DEFAULT_STAFF_ROSTER = [
+  { fullName: 'Rashid Manzur', email: 'r.manzur@lcsc.qa', role: 'Head', team: 'Operations' },
+  { fullName: 'Anand Amirtharaj', email: 'anand.amirtharaj@circuitlosail.com', role: 'Supervisor', team: 'Operations' },
+  { fullName: 'Haseeb Ali', email: 'Haseeb.Ali@lcsc.qa', role: 'Supervisor', team: 'Operations' },
+  { fullName: 'Mohamed Sinada', email: 'Mohamed.Sinada@lcsc.qa', role: 'Supervisor', team: 'Operations' },
+  { fullName: 'Nagur Shaik', email: 'nagur.shaik@circuitlosail.com', role: 'Supervisor', team: 'Operations' },
+  { fullName: 'M. Bilal', email: 'm.bilal@circuitlosail.com', role: 'Supervisor', team: 'Operations' },
+  { fullName: 'Abid', email: 'abid@circuitlosail.com', role: 'Technician', team: 'MFMS / ASFM' },
+  { fullName: 'Hifsu', email: 'hifsu@circuitlosail.com', role: 'Technician', team: 'MFMS / ASFM' },
+  { fullName: 'Jagan', email: 'jagan@circuitlosail.com', role: 'Technician', team: 'MFMS / ASFM' },
+  { fullName: 'Sajeeva', email: 'sajeeva@circuitlosail.com', role: 'Technician', team: 'MFMS / ASFM' },
+  { fullName: 'Niraj', email: 'niraj@circuitlosail.com', role: 'Technician', team: 'MFMS / ASFM' },
+  { fullName: 'Sukhwinder', email: 'sukhwinder@circuitlosail.com', role: 'Technician', team: 'MFMS / ASFM' },
+  { fullName: 'Osama', email: 'osama@circuitlosail.com', role: 'Technician', team: 'MFMS / ASFM' },
+  { fullName: 'Sabu', email: 'sabu@circuitlosail.com', role: 'Technician', team: 'MFMS / ASFM' },
+];
 
 export const MODULE_KEYS = ['issues', 'layout', 'ppm', 'events', 'comms'];
 
@@ -97,7 +126,7 @@ export async function createStaffAccount(payload) {
       email: payload.email.trim().toLowerCase(),
       password_pin: payload.passwordPin,
       team: payload.team,
-      role: payload.role || 'Authorized Staff',
+      role: payload.role || 'Technician',
       active: payload.active ?? true,
     })
     .select('*')

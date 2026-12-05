@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { Button, Input, Select } from '@/components/ui/Primitives';
+import { CalendarView, ListCalendarToggle } from '@/components/ui/CalendarView';
 import * as ppmService from '@/services/ppmService';
 import { SAMPLE_PPM_ASSETS } from '@/data/ppmSampleAssets';
 import { PpmRoadmap } from '@/components/ppm/PpmRoadmap';
@@ -60,6 +61,7 @@ function KpiCard({ icon: Icon, label, value, tone = 'slate' }) {
 export function PpmAndInspections() {
   const { createIssue } = useApp();
   const [subTab, setSubTab] = useState('roadmap');
+  const [view, setView] = useState('list');
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [assets, setAssets] = useState([]);
   const [tasks, setTasks] = useState([]);
@@ -347,7 +349,6 @@ export function PpmAndInspections() {
         </div>
       )}
 
-      {/* sub-tabs + export */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex gap-1 flex-wrap">
           {SUB_TABS.map((t) => (
@@ -364,20 +365,43 @@ export function PpmAndInspections() {
             </button>
           ))}
         </div>
-        <Button
-          variant="success"
-          size="sm"
-          onClick={() => exportPpmWorkbook({ tasks, inspections, assets })}
-          disabled={loading}
-        >
-          <Download size={14} /> Export PPM Workbook (.xlsx)
-        </Button>
+        <div className="flex gap-2">
+          <ListCalendarToggle view={view} onChange={setView} />
+          <Button
+            variant="success"
+            size="sm"
+            onClick={() => exportPpmWorkbook({ tasks, inspections, assets })}
+            disabled={loading}
+          >
+            <Download size={14} /> Export PPM Workbook (.xlsx)
+          </Button>
+        </div>
       </div>
 
       {loading ? (
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-10 text-center text-sm text-slate-400 animate-pulse">
           Loading PPM data…
         </div>
+      ) : view === 'calendar' ? (
+        <CalendarView
+          items={tasks}
+          getItemDate={(t) => t.nextDueDate || t.inspectionDate}
+          renderItem={(t) => (
+            <div
+              key={t.id}
+              className={`rounded px-1 py-0.5 text-[9px] truncate border ${
+                t.status === 'Completed'
+                  ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200'
+                  : t.status === 'Overdue' || t.status === 'Action Required'
+                  ? 'bg-rose-500/20 border-rose-500/40 text-rose-200'
+                  : 'bg-sky-500/20 border-sky-500/40 text-sky-200'
+              }`}
+              title={`${t.item} · ${t.frequency} · Tech: ${t.assignedTech || t.assignedTo || '—'}`}
+            >
+              {t.frequency?.slice(0, 3)} · {t.item} · {t.assignedTech || t.assignedTo || '—'}
+            </div>
+          )}
+        />
       ) : (
         <>
           {subTab === 'roadmap' && (

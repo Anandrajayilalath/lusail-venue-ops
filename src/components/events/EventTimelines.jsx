@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CalendarRange, Download, Eye, RefreshCw } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { Button } from '@/components/ui/Primitives';
+import { CalendarView, ListCalendarToggle } from '@/components/ui/CalendarView';
 import * as eventService from '@/services/eventService';
 import { PlanningTimeline } from '@/components/events/PlanningTimeline';
 import { ProcurementRequests } from '@/components/events/ProcurementRequests';
@@ -18,6 +19,7 @@ const EMPTY_PR_FILTERS = { event: '', category: '', status: '', period: '' };
 export function EventTimelines() {
   const { isStaff, settings } = useApp();
   const [subTab, setSubTab] = useState('planning');
+  const [view, setView] = useState('list');
   const [taskFilters, setTaskFilters] = useState(EMPTY_TASK_FILTERS);
   const [prFilters, setPrFilters] = useState(EMPTY_PR_FILTERS);
   const [tasks, setTasks] = useState([]);
@@ -194,6 +196,7 @@ export function EventTimelines() {
           ))}
         </div>
         <div className="flex gap-2">
+          <ListCalendarToggle view={view} onChange={setView} />
           <Button variant="ghost" size="sm" onClick={load} disabled={loading}>
             <RefreshCw size={13} /> Refresh
           </Button>
@@ -213,6 +216,21 @@ export function EventTimelines() {
           Loading event data…
         </div>
       ) : subTab === 'planning' ? (
+        view === 'calendar' ? (
+          <CalendarView
+            items={tasks}
+            getItemDate={(t) => t.eventDate}
+            renderItem={(t) => (
+              <button
+                key={t.id}
+                className="w-full text-left rounded bg-violet-500/20 border border-violet-500/40 px-1 py-0.5 text-[9px] text-violet-200 truncate"
+                title={`${t.ref} · ${t.description} · Tech: ${t.assignedTech || '—'}`}
+              >
+                {t.ref} {t.event} · {t.assignedTech || 'Unassigned'}
+              </button>
+            )}
+          />
+        ) : (
         <PlanningTimeline
           tasks={tasks}
           filters={taskFilters}
@@ -224,6 +242,7 @@ export function EventTimelines() {
           onLinkProcurement={readOnly ? undefined : createPrForTask}
           readOnly={readOnly}
         />
+        )
       ) : (
         <ProcurementRequests
           requests={requests}

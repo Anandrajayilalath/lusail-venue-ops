@@ -3,11 +3,13 @@ import { LoginModal } from '@/components/LoginModal';
 import { AppProvider, useApp } from '@/context/AppContext';
 import { Header } from '@/components/Header';
 import { IssuesBoard } from '@/components/issues/IssuesBoard';
+import { MyAssignedTasks } from '@/components/issues/MyAssignedTasks';
 import { BackendLists } from '@/components/BackendLists';
 import { VenueLayout } from '@/components/VenueLayout';
 import { PpmAndInspections } from '@/components/ppm/PpmAndInspections';
 import { EventTimelines } from '@/components/events/EventTimelines';
 import { CommunicationLog } from '@/components/CommunicationLog';
+import { InventoryTab } from '@/components/InventoryTab';
 import { StaffUserAccounts } from '@/components/StaffUserAccounts';
 import { TabErrorBoundary } from '@/components/ui/TabErrorBoundary';
 
@@ -19,6 +21,7 @@ function visibleTabs(moduleVisibility: Record<string, boolean> | null) {
     { id: 'ppm', module: 'ppm' },
     { id: 'events', module: 'events' },
     { id: 'comms', module: 'comms' },
+    { id: 'inventory', module: null },
     { id: 'lists', module: null },
     { id: 'layout', module: 'layout' },
   ];
@@ -26,21 +29,23 @@ function visibleTabs(moduleVisibility: Record<string, boolean> | null) {
 }
 
 function Shell() {
-  const { isStaff, moduleVisibility } = useApp();
+  const { isStaff, currentUser, moduleVisibility } = useApp();
   const [tab, setTab] = useState('issues');
   const [loginOpen, setLoginOpen] = useState(false);
 
+  // Technicians land on their focused My Assigned Tasks home view.
+  const isTechnician = isStaff && currentUser?.role === 'Technician';
   const tabs = visibleTabs(moduleVisibility);
-  // Public visitors always land on the issues board (the only thing they see).
-  const activeTab = isStaff ? tab : 'issues';
+  const defaultTab = isTechnician ? 'mytasks' : 'issues';
+  const activeTab = isStaff ? (tab === 'mytasks' || tabs.some((t) => t.id === tab) ? tab : defaultTab) : 'issues';
 
   // If an Admin hides the module currently on screen, fall back to the first
   // visible tab immediately.
   useEffect(() => {
-    if (isStaff && !tabs.some((t) => t.id === activeTab)) {
-      setTab(tabs[0]?.id || 'issues');
+    if (isStaff && activeTab !== 'mytasks' && !tabs.some((t) => t.id === activeTab)) {
+      setTab(defaultTab);
     }
-  }, [isStaff, activeTab, tabs]);
+  }, [isStaff, activeTab, tabs, defaultTab]);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
@@ -49,9 +54,11 @@ function Shell() {
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-6">
         <TabErrorBoundary key={activeTab}>
           {activeTab === 'issues' && <IssuesBoard />}
+          {activeTab === 'mytasks' && <MyAssignedTasks />}
           {activeTab === 'ppm' && <PpmAndInspections />}
           {activeTab === 'events' && <EventTimelines />}
           {activeTab === 'comms' && <CommunicationLog />}
+          {activeTab === 'inventory' && <InventoryTab />}
           {activeTab === 'lists' && <BackendLists />}
           {activeTab === 'layout' && <VenueLayout onGoToIssues={() => setTab('issues')} />}
         </TabErrorBoundary>

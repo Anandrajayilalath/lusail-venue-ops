@@ -14,9 +14,12 @@ import {
   Flame,
   Building2,
   ChevronDown,
+  ClipboardList,
+  Tag,
 } from 'lucide-react';
-import { Badge, Button } from '@/components/ui/Primitives';
+import { Badge, Button, Select } from '@/components/ui/Primitives';
 import { PhotoLightbox } from '@/components/ui/PhotoLightbox';
+import { SubmitWorkModal, VerifyCloseModal, WorkHistoryPanel } from '@/components/issues/WorkflowModals';
 import { useApp } from '@/context/AppContext';
 import {
   priorityClasses,
@@ -30,14 +33,59 @@ import {
   locationPath,
 } from '@/utils/format';
 
+export const TASK_CATEGORIES = ['CM', 'General Requirement', 'Event Delivery'];
+
+// 4-stage visual workflow stepper.
+const STAGES = ['Open', 'In Progress', 'Pending Verification', 'Verified & Closed'];
+
+function stageIndex(status) {
+  const i = STAGES.indexOf(status);
+  return i === -1 ? 0 : i;
+}
+
+function Stepper({ status }) {
+  const current = stageIndex(status);
+  return (
+    <div className="flex items-center gap-1 px-3.5 pt-2.5">
+      {STAGES.map((stage, i) => {
+        const done = i < current;
+        const active = i === current;
+        return (
+          <div key={stage} className="flex-1 flex flex-col items-center gap-1 min-w-0">
+            <div
+              className={`w-full h-1 rounded-full transition ${
+                done
+                  ? 'bg-emerald-500'
+                  : active
+                  ? 'bg-sky-400 animate-pulse'
+                  : 'bg-slate-700'
+              }`}
+            />
+            <span
+              className={`text-[9px] leading-tight text-center ${
+                done ? 'text-emerald-300' : active ? 'text-sky-300' : 'text-slate-600'
+              }`}
+            >
+              {stage}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function TicketCard({ issue, onResolve }) {
-  const { isStaff, reopenIssue, deleteIssue } = useApp();
+  const { isStaff, currentUser, isManager, reopenIssue, deleteIssue, updateIssue, staffAccounts } = useApp();
   const [copied, setCopied] = useState(false);
   const [shared, setShared] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [lightbox, setLightbox] = useState(null);
+  const [workflowModal, setWorkflowModal] = useState(null); // 'submit' | 'verify' | 'history'
 
-  const isResolved = issue.status === 'Resolved' || issue.status === 'Closed';
+  const technicians = staffAccounts.filter((a) => a.active && a.role === 'Technician');
+  const isClosed = issue.status === 'Verified & Closed' || issue.status === 'Resolved' || issue.status === 'Closed';
+  const isMyTicket = currentUser?.role === 'Technician' && issue.assignedTech === currentUser.fullName;
 
   const copyId = async () => {
     const ok = await copyToClipboard(issue.id);
@@ -69,16 +117,20 @@ export function TicketCard({ issue, onResolve }) {
     );
   };
 
+  const startWork = () => updateIssue(issue.id, { status: 'In Progress' });
+
   return (
     <div
       className={`rounded-xl border bg-slate-900/70 overflow-hidden transition ${
-        isResolved
+        isClosed
           ? 'border-slate-800 opacity-75'
           : issue.essential
           ? 'border-rose-500/40 ring-1 ring-rose-500/20'
           : 'border-slate-800 hover:border-slate-700'
       }`}
     >
+      <Stepper status={issue.status} />
+
       {/* header row */}
       <div className="px-3.5 py-3 flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
@@ -103,6 +155,9 @@ export function TicketCard({ issue, onResolve }) {
             </Badge>
             <Badge className={priorityClasses(issue.priority)}>
               {issue.priority}
+            </Badge>
+            <Badge className="bg-slate-700/40 text-slate-300 border-slate-600">
+              <Tag size={10} /> {issue.taskCategory || 'CM'}
             </Badge>
             {issue.essential && (
               <Badge className="bg-rose-500/20 text-rose-300 border-rose-500/50">
@@ -162,8 +217,30 @@ export function TicketCard({ issue, onResolve }) {
         <div className="flex items-center gap-1.5">
           <User size={12} className="text-slate-500" />
           <span className="text-slate-300">{issue.assignedOwner}</span>
+          {issue.assignedTech && (
+            <span className="text-sky-300">· Tech: {issue.assignedTech}</span>
+          )}
         </div>
       </div>
+
+      {/* assign / reassign technician — Head & Supervisors on every card */}
+      {isStaff && isManager && (
+        <div className="px-3.5 pb-3 flex items-center gap-2">
+          <span className="text-[11px] text-slate-500 shrink-0">Technician:</span>
+          <Select
+            value={issue.assignedTech || ''}
+            onChange={(e) => updateIssue(issue.id, { assignedTech: e.target.value })}
+            className="text-xs py-1 flex-1 max-w-[220px]"
+          >
+            <option value="">— Assign technician —</option>
+            {technicians.map((t) => (
+              <option key={t.id} value={t.fullName}>
+                {t.fullName}
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
 
       {(issue.issuePhotoUrl || issue.resolvedPhotoUrl) && (
         <div className="px-3.5 pb-3 flex items-center gap-3">
@@ -227,10 +304,10 @@ export function TicketCard({ issue, onResolve }) {
               )}
             </div>
           )}
-          {isResolved && (
+          {isClosed && (
             <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 p-2.5 space-y-1">
               <div className="flex items-center gap-1.5 text-emerald-300 font-medium">
-                <CheckCircle2 size={12} /> Resolved by{' '}
+                <CheckCircle2 size={12} /> Verified & Closed by{' '}
                 {issue.resolvedByOwner || '—'}
                 {issue.resolvedByStaff && (
                   <span className="text-emerald-300/70">
@@ -267,9 +344,36 @@ export function TicketCard({ issue, onResolve }) {
         <Button variant="email" size="sm" onClick={openEmail}>
           <Mail size={13} /> Email
         </Button>
+        {isStaff && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setWorkflowModal('history')}
+            title="Work history log"
+          >
+            <ClipboardList size={13} /> History
+          </Button>
+        )}
 
         <div className="ml-auto flex items-center gap-1.5">
-          {isStaff && isResolved && (
+          {/* Technician (or their assigned ticket): start / submit work done */}
+          {isStaff && !isClosed && issue.status === 'Open' && (isManager || isMyTicket) && (
+            <Button variant="secondary" size="sm" onClick={startWork}>
+              Start Work
+            </Button>
+          )}
+          {isStaff && !isClosed && (issue.status === 'Open' || issue.status === 'In Progress') && (isMyTicket || (currentUser?.role === 'Technician' && !issue.assignedTech)) && (
+            <Button variant="success" size="sm" onClick={() => setWorkflowModal('submit')}>
+              Submit Work Done
+            </Button>
+          )}
+          {/* Supervisors / Head: verify & close or reassign follow-up */}
+          {isStaff && isManager && issue.status === 'Pending Verification' && (
+            <Button variant="success" size="sm" onClick={() => setWorkflowModal('verify')}>
+              <CheckCircle2 size={13} /> Verify &amp; Close
+            </Button>
+          )}
+          {isStaff && isClosed && (
             <Button
               variant="ghost"
               size="sm"
@@ -279,9 +383,9 @@ export function TicketCard({ issue, onResolve }) {
               <RotateCcw size={13} /> Reopen
             </Button>
           )}
-          {isStaff && !isResolved && (
-            <Button variant="success" size="sm" onClick={() => onResolve(issue)}>
-              <CheckCircle2 size={13} /> Resolve
+          {isStaff && !isClosed && !isMyTicket && (
+            <Button variant="outline" size="sm" onClick={() => onResolve(issue)} title="Resolve directly">
+              Resolve
             </Button>
           )}
           {isStaff && (
@@ -298,6 +402,23 @@ export function TicketCard({ issue, onResolve }) {
           )}
         </div>
       </div>
+
+      {workflowModal === 'submit' && (
+        <SubmitWorkModal
+          issue={issue}
+          onClose={() => setWorkflowModal(null)}
+        />
+      )}
+      {workflowModal === 'verify' && (
+        <VerifyCloseModal
+          issue={issue}
+          technicians={technicians}
+          onClose={() => setWorkflowModal(null)}
+        />
+      )}
+      {workflowModal === 'history' && (
+        <WorkHistoryPanel ticketId={issue.id} onClose={() => setWorkflowModal(null)} />
+      )}
       <PhotoLightbox
         photo={lightbox?.url}
         title={lightbox?.title}

@@ -134,7 +134,7 @@ function DailyCalendarGrid({ tasks }) {
 }
 
 function TaskModal({ open, onClose, onSubmit, initial }) {
-  const { lists, buildingLocations } = useApp();
+  const { lists, buildingLocations, staffAccounts } = useApp();
   const [form, setForm] = useState(null);
   const [lastOpen, setLastOpen] = useState(false);
 
@@ -154,6 +154,7 @@ function TaskModal({ open, onClose, onSubmit, initial }) {
             leadDays: 7,
             eventDate: '',
             status: 'Open',
+            assignedTech: '',
           }
     );
   }
@@ -268,6 +269,18 @@ function TaskModal({ open, onClose, onSubmit, initial }) {
             />
           </Field>
         </div>
+        <Field label="Assigned Technician" hint="Receives upcoming-task email reminders">
+          <Select value={form.assignedTech || ''} onChange={(e) => set('assignedTech', e.target.value)}>
+            <option value="">— Select technician —</option>
+            {staffAccounts
+              .filter((a) => a.active && a.role === 'Technician')
+              .map((t) => (
+                <option key={t.id} value={t.fullName}>
+                  {t.fullName}
+                </option>
+              ))}
+          </Select>
+        </Field>
         {prepStart && (
           <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
             Prep starts <strong>{fmtDate(prepStart)}</strong> (event date minus{' '}

@@ -155,7 +155,9 @@ export const DEFAULT_ITEMS = [
 
 export const PRIORITIES = ['Low', 'Medium', 'High', 'Critical'];
 
-export const STATUSES = ['Open', 'In Progress', 'Resolved', 'Closed'];
+export const STATUSES = ['Open', 'In Progress', 'Pending Verification', 'Verified & Closed'];
+
+export const TASK_CATEGORIES = ['CM', 'General Requirement', 'Event Delivery'];
 
 // Which owner teams count as the "FRT" / "MFMS / ASFM" resolved buckets.
 export const FRT_OWNER = 'FRT';
