@@ -83,11 +83,10 @@ export function IssuesBoard() {
           <Lock size={32} />
         </div>
         <h2 className="text-lg font-semibold text-slate-200">
-          Public board is currently private
+          Welcome to Lusail International Circuit
         </h2>
         <p className="text-sm text-slate-400 mt-2 max-w-sm mx-auto">
-          The operations team has temporarily hidden the issues board. Staff can
-          log in to view and manage issues.
+          Staff can log in to view and manage issues.
         </p>
       </div>
     );
