@@ -19,7 +19,7 @@ export function Header({ activeTab, onTabChange, onLogin }) {
   const [bellOpen, setBellOpen] = useState(false);
 
   const allTabs = [
-    { id: 'mytasks', label: 'My Tasks', techOnly: true },
+    { id: 'mytasks', label: 'My Tasks' },
     { id: 'issues', label: 'Issues & Observations', module: 'issues' },
     { id: 'ppm', label: 'PPM & Inspections', module: 'ppm' },
     { id: 'events', label: 'Event Timelines', module: 'events' },
@@ -29,7 +29,6 @@ export function Header({ activeTab, onTabChange, onLogin }) {
     { id: 'layout', label: 'Venue Layout', module: 'layout' },
   ];
   const tabs = allTabs
-    .filter((t) => !t.techOnly || currentUser?.role === 'Technician')
     .filter((t) => !t.managerOnly || isManager)
     .filter((t) => !t.module || (moduleVisibility && moduleVisibility[t.module] !== false));
 
