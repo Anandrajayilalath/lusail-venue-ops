@@ -83,11 +83,67 @@ export function AppProvider({ children }) {
     try { new Notification(title, { body }); } catch { /* ignore */ }
   };
 
+   const showSystemAlert = async (title, body) => {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.ready;
+        await reg.showNotification(title, {
+          body,
+          icon: '/lic-logo.png',
+          badge: '/lic-logo.png',
+          vibrate: [200, 100, 200],
+          tag: `${title}-${Date.now()}`,
+        });
+        return;
+      }
+    } catch { /* fallback below */ }
+    try { new Notification(title, { body }); } catch { /* ignore */ }
+  };
+
   const pushNotification = (title, body) => {
     const n = { id: `${Date.now()}-${Math.random()}`, title, body, at: new Date().toISOString(), read: false };
     setNotifications((list) => [n, ...list].slice(0, 30));
     showSystemAlert(title, body);
   };
+
+  // Poll every 15s while logged in so technicians receive real-time push alerts on their phone
+  useEffect(() => {
+    if (!currentUser) return;
+    const myName = (currentUser.fullName || '').trim().toLowerCase();
+    const myEmail = (currentUser.email || '').trim().toLowerCase();
+    const seenKey = `lic_seen_tickets_${myEmail || myName}`;
+
+    const checkAssignments = async () => {
+      try {
+        const latest = await ticketService.getIssues();
+        setIssues(latest);
+        const mine = latest.filter((t) => {
+          if (t.status === 'Closed' || t.status === 'Verified & Closed') return false;
+          const tech = (t.concernedPerson || t.assignedTo || '').trim().toLowerCase();
+          const email = (t.concernedEmail || '').trim().toLowerCase();
+          return (myName && tech === myName) || (myEmail && email === myEmail);
+        });
+        const prevIds = JSON.parse(localStorage.getItem(seenKey) || 'null');
+        const currentIds = mine.map((t) => t.id);
+        if (prevIds !== null) {
+          mine.forEach((t) => {
+            if (!prevIds.includes(t.id)) {
+              pushNotification(
+                `New Task Assigned: ${t.ticketCode || t.id}`,
+                `${t.building || ''} ${t.location || ''} — ${t.itemName || t.description || ''}`
+              );
+            }
+          });
+        }
+        localStorage.setItem(seenKey, JSON.stringify(currentIds));
+      } catch { /* ignore network hiccup */ }
+    };
+
+    checkAssignments();
+    const timer = setInterval(checkAssignments, 15000);
+    return () => clearInterval(timer);
+  }, [currentUser]);
 
   useEffect(() => {
     if (!currentUser) return;
