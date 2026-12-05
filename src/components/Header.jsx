@@ -5,7 +5,6 @@ import {
   Lock,
   Eye,
   EyeOff,
-  Gauge,
   User,
   Bell,
 } from 'lucide-react';
@@ -41,8 +40,12 @@ export function Header({ activeTab, onTabChange, onLogin }) {
       {/* top bar — brand left, actions pinned right (never pushed off-screen) */}
       <div className="px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <div className="p-1.5 rounded-lg bg-gradient-to-br from-sky-500 to-cyan-400 text-white shadow-lg shadow-sky-500/30 shrink-0">
-            <Gauge size={20} />
+          <div className="h-9 w-12 sm:w-14 rounded-lg bg-white px-1.5 py-1 shadow-lg shadow-black/20 shrink-0 flex items-center justify-center">
+            <img
+              src="/lic-logo.png"
+              alt="Lusail International Circuit"
+              className="max-h-full max-w-full object-contain"
+            />
           </div>
           <div className="min-w-0">
             <h1 className="text-sm sm:text-base font-semibold text-slate-100 truncate">
