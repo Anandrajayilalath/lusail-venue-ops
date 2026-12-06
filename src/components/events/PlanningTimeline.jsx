@@ -11,7 +11,7 @@ import { PrModal } from '@/components/events/ProcurementRequests';
 
 const SCOPES = ['Electrical', 'HVAC', 'Carpentry', 'Fabrication', 'Plumbing', 'Civil', 'Mechanical', 'Landscape'];
 const PRIORITIES = ['Low', 'Medium', 'High', 'Critical'];
-const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function taskStatusClasses(status) {
   switch (status) {
@@ -30,6 +30,16 @@ function taskStatusClasses(status) {
   }
 }
 
+function eventPillClasses(eventName) {
+  const ev = String(eventName || '').toLowerCase();
+  if (ev.includes('f1')) return 'bg-rose-500/20 text-rose-200 border-rose-500/40';
+  if (ev.includes('f4')) return 'bg-orange-500/20 text-orange-200 border-orange-500/40';
+  if (ev.includes('moto')) return 'bg-purple-500/20 text-purple-200 border-purple-500/40';
+  if (ev.includes('wec')) return 'bg-emerald-500/20 text-emerald-200 border-emerald-500/40';
+  if (ev.includes('kart')) return 'bg-cyan-500/20 text-cyan-200 border-cyan-500/40';
+  return 'bg-amber-500/20 text-amber-200 border-amber-500/40';
+}
+
 function fmtDate(dateStr) {
   if (!dateStr) return '—';
   const d = new Date(dateStr);
@@ -37,8 +47,16 @@ function fmtDate(dateStr) {
   return d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
+function fmtShortDayMonth(dateStr) {
+  const d = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mmm = MONTHS_SHORT[d.getMonth()];
+  return `${dd}-${mmm}`;
+}
+
 function addDays(dateStr, days) {
-  const d = new Date(dateStr);
+  const d = new Date(`${dateStr}T00:00:00`);
   d.setDate(d.getDate() + days);
   return d;
 }
@@ -86,7 +104,7 @@ function TaskModal({ open, onClose, onSubmit, initial, allEvents }) {
     >
       <div className="space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="Event Name (Select or Type e.g. F4)" required>
+          <Field label="Event Name" required hint="Select or type any event (e.g. F1, F4, MotoGP)">
             <Input
               list="lic-event-options"
               value={form.event}
@@ -234,12 +252,15 @@ export function PlanningTimeline({
   onLinkProcurement,
   readOnly = false,
 }) {
-  const [modal, setModal] = useState(null); // null | 'new' | task object
-  const [prTask, setPrTask] = useState(null); // task getting a linked PR
+  const [modal, setModal] = useState(null);
+  const [prTask, setPrTask] = useState(null);
 
   const allEvents = useMemo(() => {
-    const dynamic = tasks.map((t) => t.event).filter(Boolean);
-    return Array.from(new Set([...EVENT_NAMES, ...dynamic]));
+    const set = new Set(EVENT_NAMES);
+    tasks.forEach((t) => {
+      if (t.event && t.event.trim()) set.add(t.event.trim());
+    });
+    return Array.from(set);
   }, [tasks]);
 
   const filtered = tasks.filter((t) => {
@@ -275,7 +296,7 @@ export function PlanningTimeline({
     return matrix;
   }, [filtered, allEvents]);
 
-  // Unified horizontal date columns (up to 90 days span)
+  // Unified horizontal date window (capped at 120 days so scroll stays fast)
   const timelineDays = useMemo(() => {
     if (filtered.length === 0) return [];
     const dates = filtered.flatMap((t) => [t.prepStartDate, t.eventDate].filter(Boolean));
@@ -283,32 +304,41 @@ export function PlanningTimeline({
     const min = dates.reduce((a, b) => (a < b ? a : b));
     const max = dates.reduce((a, b) => (a > b ? a : b));
     const start = addDays(min, -2);
-    const end = addDays(max, 2);
+    const end = addDays(max, 3);
     const days = [];
-    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    for (let d = new Date(start); d <= end && days.length < 120; d.setDate(d.getDate() + 1)) {
       days.push(d.toISOString().slice(0, 10));
     }
-    return days.length <= 90 ? days : days.slice(0, 90);
+    return days;
   }, [filtered]);
 
-  // Active task count per day (matching the Excel count row above dates)
+  // Active task count per date column (top counter row like Excel row 10)
   const dailyCounts = useMemo(() => {
     const counts = {};
     timelineDays.forEach((day) => {
       counts[day] = filtered.filter(
-        (t) =>
-          t.status !== 'Close' &&
-          ((t.prepStartDate && t.prepStartDate <= day && day <= t.eventDate) || t.eventDate === day)
+        (t) => (t.prepStartDate && t.prepStartDate <= day && day <= t.eventDate) || day === t.eventDate
       ).length;
     });
     return counts;
-  }, [filtered, timelineDays]);
+  }, [timelineDays, filtered]);
 
   return (
     <div className="space-y-3">
-      {/* Compact top control strip: Filters + Legend left, Summary Matrix right */}
+      {/* Top Excel-style Dashboard Strip: Filters + Event Status Summary + Legend */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
+        {/* Left: Filters & Add Task */}
         <div className="xl:col-span-5 rounded-xl border border-slate-800 bg-slate-900/70 p-3 flex flex-col justify-between gap-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">
+              1. Timeline Period &amp; Filters ({filtered.length}/{tasks.length})
+            </span>
+            {!readOnly && (
+              <Button variant="primary" size="sm" onClick={() => setModal('new')}>
+                <Plus size={14} /> Add Event / Task
+              </Button>
+            )}
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <Select
               value={filters.event}
@@ -355,80 +385,83 @@ export function PlanningTimeline({
               onChange={(e) => onFilters({ ...filters, period: e.target.value })}
               className="text-xs py-1.5"
             >
-              <option value="">All Periods</option>
+              <option value="">All Dates</option>
               <option value="month">This Month</option>
               <option value="quarter">This Quarter</option>
               <option value="year">This Year</option>
             </Select>
-            {!readOnly && (
-              <Button variant="primary" size="sm" onClick={() => setModal('new')}>
-                <Plus size={14} /> Add Task
-              </Button>
-            )}
-          </div>
-          <div className="flex items-center flex-wrap gap-3 pt-1 border-t border-slate-800/80 text-[11px] text-slate-400">
-            <span className="font-semibold text-slate-300">Timeline Legend:</span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="px-1.5 py-0.5 rounded bg-amber-400/90 text-slate-950 text-[9px] font-bold">
-                Event
-              </span>
-              Prep / Setup Window
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="px-1.5 py-0.5 rounded bg-sky-500 text-white text-[9px] font-bold">
-                Event
-              </span>
-              Event Day
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="px-1.5 py-0.5 rounded bg-emerald-500/30 text-emerald-200 text-[9px] font-bold">
-                Done
-              </span>
-              Completed
-            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onFilters({ event: '', scope: '', priority: '', status: '', period: '' })}
+              className="text-xs"
+            >
+              Reset Filters
+            </Button>
           </div>
         </div>
 
-        {/* Event Status Summary Matrix */}
-        <div className="xl:col-span-7 rounded-xl border border-slate-800 bg-slate-900/60 p-2.5 overflow-x-auto">
-          <table className="w-full text-xs min-w-[540px]">
-            <thead className="text-slate-400">
-              <tr className="text-left border-b border-slate-800">
-                <th className="px-2 py-1 font-medium">Event</th>
+        {/* Middle: Event Status Summary Matrix */}
+        <div className="xl:col-span-5 rounded-xl border border-slate-800 bg-slate-900/60 p-2.5 overflow-x-auto">
+          <table className="w-full text-[11px]">
+            <thead className="text-slate-400 border-b border-slate-800">
+              <tr className="text-left">
+                <th className="px-2 py-1 font-semibold text-sky-300">Event</th>
                 {TASK_STATUSES.map((s) => (
-                  <th key={s} className="px-2 py-1 font-medium text-center">
+                  <th key={s} className="px-1.5 py-1 font-medium text-center">
                     {s}
                   </th>
                 ))}
-                <th className="px-2 py-1 font-medium text-center">Total</th>
+                <th className="px-2 py-1 font-semibold text-center text-slate-200">Total</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
               {allEvents.map((ev) => {
-                const row = summary[ev];
+                const row = summary[ev] || {};
                 const total = Object.values(row).reduce((a, b) => a + b, 0);
                 return (
                   <tr key={ev} className="hover:bg-slate-800/30">
-                    <td className="px-2 py-1 font-medium text-slate-200">{ev}</td>
+                    <td className="px-2 py-1">
+                      <Badge className={eventPillClasses(ev)}>{ev}</Badge>
+                    </td>
                     {TASK_STATUSES.map((s) => (
-                      <td key={s} className="px-2 py-1 text-center">
+                      <td key={s} className="px-1.5 py-1 text-center">
                         {row[s] ? (
-                          <Badge className={taskStatusClasses(s)}>{row[s]}</Badge>
+                          <span className="font-semibold text-slate-100">{row[s]}</span>
                         ) : (
                           <span className="text-slate-600">0</span>
                         )}
                       </td>
                     ))}
-                    <td className="px-2 py-1 text-center font-semibold text-slate-300">{total}</td>
+                    <td className="px-2 py-1 text-center font-bold text-sky-300">{total}</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
+
+        {/* Right: Excel-Style Legend & Grand Total */}
+        <div className="xl:col-span-2 rounded-xl border border-slate-800 bg-slate-900/60 p-3 flex flex-col justify-between gap-2 text-xs">
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Legend
+            </div>
+            <div className="rounded bg-amber-400 text-slate-950 font-bold text-[11px] px-2.5 py-1 text-center">
+              Event Name = Prep / Setup
+            </div>
+            <div className="rounded bg-sky-500 text-white font-bold text-[11px] px-2.5 py-1 text-center">
+              Event Name = Event Day
+            </div>
+          </div>
+          <div className="rounded-lg border border-slate-700 bg-slate-950/70 px-3 py-1.5 flex items-center justify-between">
+            <span className="text-[11px] text-slate-400">ALL TOTAL</span>
+            <span className="text-base font-bold text-sky-300">{filtered.length}</span>
+          </div>
+        </div>
       </div>
 
-      {/* Unified Side-by-Side Excel Master Schedule & Daily Gantt Matrix */}
+      {/* Unified Excel Master Schedule + Frozen Left Columns & Sliding Right Calendar Timeline */}
       {filtered.length === 0 ? (
         <EmptyState
           icon={Link2}
@@ -443,104 +476,119 @@ export function PlanningTimeline({
           }
         />
       ) : (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/50 overflow-x-auto">
-          <table className="w-full text-xs min-w-max border-collapse">
-            <thead className="bg-slate-900 text-slate-300">
-              {/* Top row: Master Schedule banner + Daily Active Task Counts */}
-              <tr className="border-b border-slate-800 bg-slate-950/80 text-[10px]">
+        <div className="rounded-xl border border-slate-800 bg-slate-950/60 overflow-x-auto shadow-xl">
+          <table className="w-full text-xs border-collapse min-w-max">
+            <thead>
+              {/* Row 1: Group Banner + Daily Active Task Counter (Excel Row 10) */}
+              <tr className="bg-slate-900 text-slate-300 border-b border-slate-800">
                 <th
                   colSpan={readOnly ? 10 : 11}
-                  className="sticky left-0 z-20 bg-slate-950 px-3 py-1.5 text-left font-semibold uppercase tracking-wider text-sky-300 border-r border-slate-800"
+                  className="sticky left-0 z-30 bg-slate-900 px-3 py-1.5 text-left text-[11px] font-bold uppercase tracking-wider text-sky-300 border-r-2 border-slate-700 shadow-[4px_0_12px_rgba(2,6,23,0.85)]"
                 >
-                  Master Schedule &amp; Event Preparation Matrix
+                  Master Schedule &amp; Daily Timeline Matrix
                 </th>
-                {timelineDays.map((day) => {
-                  const count = dailyCounts[day] || 0;
-                  return (
-                    <th
-                      key={`cnt-${day}`}
-                      className="px-1 py-1 text-center font-mono font-semibold border-l border-slate-800/70 min-w-[54px]"
-                      title={`${count} active task(s) on ${day}`}
-                    >
-                      {count > 0 ? (
-                        <span className="inline-block px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-300">
-                          {count}
-                        </span>
-                      ) : (
-                        <span className="text-slate-600">0</span>
-                      )}
-                    </th>
-                  );
-                })}
+                {timelineDays.map((day) => (
+                  <th
+                    key={`cnt-${day}`}
+                    className="px-1 py-1 text-center font-mono text-[10px] font-semibold text-slate-300 bg-slate-900/80 border-l border-slate-800/80 min-w-[56px]"
+                    title={`${dailyCounts[day]} active task(s) on ${fmtShortDayMonth(day)}`}
+                  >
+                    {dailyCounts[day]}
+                  </th>
+                ))}
               </tr>
 
-              {/* Second row: Task Column Headers + Date Headers */}
-              <tr className="text-left border-b border-slate-800">
-                <th className="sticky left-0 z-20 bg-slate-900 px-2.5 py-2 font-medium whitespace-nowrap">
+              {/* Row 2: Column Headers (Frozen Left Master Schedule Columns + Sliding Date Headers) */}
+              <tr className="bg-slate-900/95 text-slate-300 border-b border-slate-700">
+                <th className="sticky left-0 z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[78px] min-w-[78px] max-w-[78px]">
                   Task ID
                 </th>
-                <th className="sticky left-[72px] z-20 bg-slate-900 px-2.5 py-2 font-medium whitespace-nowrap border-r border-slate-800">
+                <th className="sticky left-[78px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[88px] min-w-[88px] max-w-[88px]">
                   Event
                 </th>
-                <th className="px-3 py-2 font-medium min-w-[200px]">Task / Activity</th>
-                <th className="px-3 py-2 font-medium whitespace-nowrap">Building / Location</th>
-                <th className="px-2.5 py-2 font-medium whitespace-nowrap">Scope</th>
-                <th className="px-2.5 py-2 font-medium whitespace-nowrap">Priority</th>
-                <th className="px-2 py-2 font-medium text-center whitespace-nowrap">Lead</th>
-                <th className="px-2.5 py-2 font-medium whitespace-nowrap">Prep Start</th>
-                <th className="px-2.5 py-2 font-medium whitespace-nowrap">Event Date</th>
-                <th className="px-2.5 py-2 font-medium whitespace-nowrap">Status</th>
+                <th className="sticky left-[166px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[220px] min-w-[220px] max-w-[220px]">
+                  Task / Activity
+                </th>
+                <th className="sticky left-[386px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[140px] min-w-[140px] max-w-[140px]">
+                  Location
+                </th>
+                <th className="sticky left-[526px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[96px] min-w-[96px] max-w-[96px]">
+                  Scope
+                </th>
+                <th className="sticky left-[622px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[84px] min-w-[84px] max-w-[84px]">
+                  Priority
+                </th>
+                <th className="sticky left-[706px] z-30 bg-slate-900 px-2 py-2 text-center font-semibold w-[60px] min-w-[60px] max-w-[60px]">
+                  Lead
+                </th>
+                <th className="sticky left-[766px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[100px] min-w-[100px] max-w-[100px]">
+                  Prep Start
+                </th>
+                <th className="sticky left-[866px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[100px] min-w-[100px] max-w-[100px]">
+                  Event Date
+                </th>
+                <th
+                  className={`sticky left-[966px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[105px] min-w-[105px] max-w-[105px] ${
+                    readOnly ? 'border-r-2 border-slate-700 shadow-[4px_0_12px_rgba(2,6,23,0.85)]' : ''
+                  }`}
+                >
+                  Status
+                </th>
                 {!readOnly && (
-                  <th className="px-2.5 py-2 font-medium whitespace-nowrap border-r border-slate-800">
+                  <th className="sticky left-[1071px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[96px] min-w-[96px] max-w-[96px] border-r-2 border-slate-700 shadow-[4px_0_12px_rgba(2,6,23,0.85)]">
                     Actions
                   </th>
                 )}
                 {timelineDays.map((day) => {
-                  const d = new Date(day);
+                  const d = new Date(`${day}T00:00:00`);
                   const isWeekend = d.getDay() === 5 || d.getDay() === 6;
-                  const monthShort = d.toLocaleDateString(undefined, { month: 'short' });
                   return (
                     <th
                       key={day}
-                      className={`px-1 py-1.5 text-center font-normal border-l border-slate-800/70 min-w-[54px] ${
-                        isWeekend ? 'bg-slate-800/40' : ''
+                      className={`px-1 py-2 text-center font-semibold text-[10px] border-l border-slate-800 min-w-[56px] whitespace-nowrap ${
+                        isWeekend ? 'bg-slate-800/90 text-amber-200/80' : 'bg-slate-900 text-slate-300'
                       }`}
                     >
-                      <div className="text-[9px] text-slate-500">{DAYS_SHORT[d.getDay()]}</div>
-                      <div className="text-[10px] font-medium text-slate-300 whitespace-nowrap">
-                        {String(d.getDate()).padStart(2, '0')}-{monthShort}
-                      </div>
+                      {fmtShortDayMonth(day)}
                     </th>
                   );
                 })}
               </tr>
             </thead>
 
-            <tbody className="divide-y divide-slate-800/70">
+            <tbody className="divide-y divide-slate-800/80">
               {filtered.map((t) => {
                 const linkedPr = procurementRequests.find((p) => p.taskId === t.id);
-                const done = t.status === 'Close';
                 return (
-                  <tr key={t.id} className="hover:bg-slate-800/30 group">
-                    <td className="sticky left-0 z-10 bg-slate-900 group-hover:bg-slate-800 px-2.5 py-2 font-mono text-sky-300 whitespace-nowrap">
+                  <tr key={t.id} className="group hover:bg-slate-900/70">
+                    {/* Frozen Master Schedule Columns on the Left (Opaque bg-slate-950 so timeline slides cleanly underneath) */}
+                    <td className="sticky left-0 z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 font-mono text-sky-300 whitespace-nowrap w-[78px] min-w-[78px] max-w-[78px]">
                       {t.ref}
                     </td>
-                    <td className="sticky left-[72px] z-10 bg-slate-900 group-hover:bg-slate-800 px-2.5 py-2 font-semibold text-slate-100 whitespace-nowrap border-r border-slate-800">
-                      {t.event}
+                    <td className="sticky left-[78px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 whitespace-nowrap w-[88px] min-w-[88px] max-w-[88px]">
+                      <Badge className={eventPillClasses(t.event)}>{t.event}</Badge>
                     </td>
-                    <td className="px-3 py-2 text-slate-300 max-w-[230px] truncate" title={t.description}>
+                    <td
+                      className="sticky left-[166px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 text-slate-200 w-[220px] min-w-[220px] max-w-[220px] truncate"
+                      title={`${t.description}${t.assignedTech ? ` · Tech: ${t.assignedTech}` : ''}`}
+                    >
                       {t.description}
                       {linkedPr && (
-                        <span className="ml-1.5 inline-flex items-center text-[10px] text-emerald-300">
+                        <span className="ml-1 inline-flex items-center text-[10px] text-emerald-300">
                           <Link2 size={10} /> {linkedPr.prNumber}
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-slate-400 whitespace-nowrap">
+                    <td
+                      className="sticky left-[386px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 text-slate-400 w-[140px] min-w-[140px] max-w-[140px] truncate"
+                      title={[t.building, t.location, t.unitNumber].filter(Boolean).join(' · ')}
+                    >
                       {[t.building, t.location, t.unitNumber].filter(Boolean).join(' · ') || '—'}
                     </td>
-                    <td className="px-2.5 py-2 text-slate-400 whitespace-nowrap">{t.scope}</td>
-                    <td className="px-2.5 py-2 whitespace-nowrap">
+                    <td className="sticky left-[526px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 text-slate-300 whitespace-nowrap w-[96px] min-w-[96px] max-w-[96px] truncate">
+                      {t.scope}
+                    </td>
+                    <td className="sticky left-[622px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 whitespace-nowrap w-[84px] min-w-[84px] max-w-[84px]">
                       <Badge
                         className={
                           t.priority === 'Critical'
@@ -555,77 +603,78 @@ export function PlanningTimeline({
                         {t.priority}
                       </Badge>
                     </td>
-                    <td className="px-2 py-2 text-center text-slate-300">{t.leadDays}</td>
-                    <td className="px-2.5 py-2 text-slate-300 whitespace-nowrap">
+                    <td className="sticky left-[706px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2 py-2 text-center text-slate-300 whitespace-nowrap w-[60px] min-w-[60px] max-w-[60px]">
+                      {t.leadDays}d
+                    </td>
+                    <td className="sticky left-[766px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 text-slate-300 whitespace-nowrap w-[100px] min-w-[100px] max-w-[100px]">
                       {fmtDate(t.prepStartDate)}
                     </td>
-                    <td className="px-2.5 py-2 text-slate-300 whitespace-nowrap">
+                    <td className="sticky left-[866px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 text-slate-300 whitespace-nowrap w-[100px] min-w-[100px] max-w-[100px]">
                       {fmtDate(t.eventDate)}
                     </td>
-                    <td className="px-2.5 py-2 whitespace-nowrap">
+                    <td
+                      className={`sticky left-[966px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 whitespace-nowrap w-[105px] min-w-[105px] max-w-[105px] ${
+                        readOnly ? 'border-r-2 border-slate-700 shadow-[4px_0_12px_rgba(2,6,23,0.85)]' : ''
+                      }`}
+                    >
                       <Badge className={taskStatusClasses(t.status)}>{t.status}</Badge>
                     </td>
                     {!readOnly && (
-                      <td className="px-2.5 py-2 whitespace-nowrap border-r border-slate-800">
+                      <td className="sticky left-[1071px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2 py-2 whitespace-nowrap w-[96px] min-w-[96px] max-w-[96px] border-r-2 border-slate-700 shadow-[4px_0_12px_rgba(2,6,23,0.85)]">
                         <div className="flex items-center gap-1">
                           <button
                             onClick={() => setModal(t)}
-                            className="px-2 py-1 rounded text-[11px] text-slate-400 hover:text-sky-300 hover:bg-sky-500/10"
+                            className="px-1.5 py-0.5 rounded text-[11px] text-slate-300 hover:text-sky-300 hover:bg-sky-500/10"
                           >
                             Edit
                           </button>
                           {t.status === 'Procurement' && !linkedPr && onLinkProcurement && (
                             <button
                               onClick={() => setPrTask(t)}
-                              className="px-2 py-1 rounded text-[11px] text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 inline-flex items-center gap-1"
-                              title="Link or create a Procurement Request for this task"
+                              className="px-1.5 py-0.5 rounded text-[11px] text-emerald-400 hover:bg-emerald-500/10 inline-flex items-center gap-0.5"
+                              title="Link Procurement Request"
                             >
-                              <ShoppingCart size={11} /> PR
+                              <ShoppingCart size={10} /> PR
                             </button>
                           )}
                           <button
                             onClick={() => {
                               if (confirm(`Delete ${t.ref}?`)) onDeleteTask(t.id);
                             }}
-                            className="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10"
+                            className="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-rose-500/10"
                             title="Delete"
                           >
-                            <Trash2 size={13} />
+                            <Trash2 size={12} />
                           </button>
                         </div>
                       </td>
                     )}
 
-                    {/* Attached Daily Timeline Cells showing Event Name */}
+                    {/* Sliding Daily Timeline Columns (z-10, slides cleanly under the z-20 frozen master schedule) */}
                     {timelineDays.map((day) => {
                       const isEventDay = day === t.eventDate;
-                      const isSetup =
-                        t.prepStartDate && t.prepStartDate <= day && day < t.eventDate;
-                      const d = new Date(day);
-                      const isWeekend = d.getDay() === 5 || d.getDay() === 6;
-
+                      const isSetup = Boolean(t.prepStartDate) && t.prepStartDate <= day && day < t.eventDate;
+                      const done = t.status === 'Close';
                       return (
                         <td
                           key={day}
-                          className={`px-1 py-1.5 text-center border-l border-slate-800/60 ${
-                            isWeekend ? 'bg-slate-800/20' : ''
-                          }`}
+                          className="relative z-10 px-1 py-1.5 text-center border-l border-slate-800/70 min-w-[56px]"
                         >
                           {isEventDay ? (
                             <span
-                              className="inline-block w-full px-1 py-0.5 rounded bg-sky-500 text-white text-[9px] font-bold tracking-tight truncate"
-                              title={`${t.event} — Event Day (${day})`}
+                              className="inline-block w-full rounded bg-sky-500 text-white text-[9px] font-bold px-1 py-0.5 truncate shadow-sm"
+                              title={`${t.event} — Event Day (${fmtShortDayMonth(day)})`}
                             >
                               {t.event}
                             </span>
                           ) : isSetup ? (
                             <span
-                              className={`inline-block w-full px-1 py-0.5 rounded text-[9px] font-bold tracking-tight truncate ${
+                              className={`inline-block w-full rounded text-[9px] font-bold px-1 py-0.5 truncate ${
                                 done
-                                  ? 'bg-emerald-500/30 text-emerald-200'
-                                  : 'bg-amber-400/90 text-slate-950'
+                                  ? 'bg-emerald-500/30 text-emerald-200 border border-emerald-500/40'
+                                  : 'bg-amber-400 text-slate-950'
                               }`}
-                              title={`${t.event} — Prep / Setup (${day})`}
+                              title={`${t.event} — Prep / Setup (${fmtShortDayMonth(day)})`}
                             >
                               {t.event}
                             </span>
