@@ -24,7 +24,7 @@ ALTER TABLE staff_accounts ADD CONSTRAINT staff_accounts_role_check
   CHECK (role IN ('Head', 'Admin', 'Supervisor', 'Technician'));
 
 INSERT INTO staff_accounts (full_name, email, password_pin, team, role, active) VALUES
-  ('Rashid Manzur', 'r.manzur@lcsc.qa', '1234', 'Operations', 'Head', true),
+  ('Syed Rashed Manzur', 'r.manzur@lcsc.qa', '1234', 'Operations', 'Head', true),
   ('Anand Amirtharaj', 'anand.amirtharaj@circuitlosail.com', '1234', 'Operations', 'Supervisor', true),
   ('Haseeb Ali', 'haseeb.ali@lcsc.qa', '1234', 'Operations', 'Supervisor', true),
   ('Mohamed Sinada', 'mohamed.sinada@lcsc.qa', '1234', 'Operations', 'Supervisor', true),
