@@ -61,7 +61,7 @@ function Shell() {
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <Header activeTab={activeTab} onTabChange={setTab} onLogin={() => setLoginOpen(true)} />
       <LoginModal open={loginOpen} onClose={() => setLoginOpen(false)} />
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-6">
+      <main className="w-full max-w-none px-3 sm:px-6 py-4 sm:py-6">
         <TabErrorBoundary key={activeTab}>
           {activeTab === 'mytasks' && <MyAssignedTasks />}
           {activeTab === 'issues' && <IssuesBoard />}
