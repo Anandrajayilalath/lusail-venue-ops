@@ -16,6 +16,29 @@ const SUB_TABS = [
 const EMPTY_TASK_FILTERS = { event: '', scope: '', priority: '', status: '', period: '' };
 const EMPTY_PR_FILTERS = { event: '', category: '', status: '', period: '' };
 
+function expandTasksByDay(tasks) {
+  const entries = [];
+  tasks.forEach((t) => {
+    if (!t.eventDate) return;
+    const startStr = t.prepStartDate && t.prepStartDate <= t.eventDate ? t.prepStartDate : t.eventDate;
+    const start = new Date(startStr);
+    const end = new Date(t.eventDate);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return;
+
+    let guard = 0;
+    for (let d = new Date(start); d <= end && guard < 90; d.setDate(d.getDate() + 1), guard += 1) {
+      const iso = d.toISOString().slice(0, 10);
+      entries.push({
+        ...t,
+        _calendarKey: `${t.id}-${iso}`,
+        _calendarDate: iso,
+        _isEventDay: iso === t.eventDate,
+      });
+    }
+  });
+  return entries;
+}
+
 export function EventTimelines() {
   const { isStaff, settings } = useApp();
   const [subTab, setSubTab] = useState('planning');
@@ -54,7 +77,6 @@ export function EventTimelines() {
     setTimeout(() => setToast(''), 3000);
   };
 
-  // Public visitors see the timelines read-only; staff can edit.
   const readOnly = !isStaff;
   const privateBlocked = !isStaff && settings.privateMode;
 
@@ -97,7 +119,6 @@ export function EventTimelines() {
     try {
       const created = await eventService.createProcurementRequest(form);
       setRequests((rs) => [...rs, created]);
-      // Link to planning task when created from the Procurement link flow.
       if (form.taskId) {
         const updated = await eventService.updateEventTask(form.taskId, {
           procurementId: created.id,
@@ -129,7 +150,6 @@ export function EventTimelines() {
     }
   };
 
-  // Create a PR from a planning task and link both records together.
   const createPrForTask = async (taskId, form) => {
     try {
       const created = await eventService.createProcurementRequest({ ...form, taskId });
@@ -218,30 +238,34 @@ export function EventTimelines() {
       ) : subTab === 'planning' ? (
         view === 'calendar' ? (
           <CalendarView
-            items={tasks}
-            getItemDate={(t) => t.eventDate}
-            renderItem={(t) => (
+            items={expandTasksByDay(tasks)}
+            getItemDate={(item) => item._calendarDate}
+            renderItem={(item) => (
               <button
-                key={t.id}
-                className="w-full text-left rounded bg-violet-500/20 border border-violet-500/40 px-1 py-0.5 text-[9px] text-violet-200 truncate"
-                title={`${t.ref} · ${t.description} · Tech: ${t.assignedTech || '—'}`}
+                key={item._calendarKey}
+                className={`w-full text-left rounded px-1.5 py-0.5 text-[9px] font-semibold truncate border ${
+                  item._isEventDay
+                    ? 'bg-sky-500/25 border-sky-400/50 text-sky-200'
+                    : 'bg-amber-500/20 border-amber-400/40 text-amber-200'
+                }`}
+                title={`${item.event} (${item._isEventDay ? 'Event Day' : 'Prep / Setup'}) · ${item.ref}: ${item.description} · Tech: ${item.assignedTech || 'Unassigned'}`}
               >
-                {t.ref} {t.event} · {t.assignedTech || 'Unassigned'}
+                {item.event} · {item.ref}
               </button>
             )}
           />
         ) : (
-        <PlanningTimeline
-          tasks={tasks}
-          filters={taskFilters}
-          onFilters={setTaskFilters}
-          onCreateTask={readOnly ? undefined : createTask}
-          onUpdateTask={readOnly ? undefined : updateTask}
-          onDeleteTask={readOnly ? undefined : deleteTask}
-          procurementRequests={requests}
-          onLinkProcurement={readOnly ? undefined : createPrForTask}
-          readOnly={readOnly}
-        />
+          <PlanningTimeline
+            tasks={tasks}
+            filters={taskFilters}
+            onFilters={setTaskFilters}
+            onCreateTask={readOnly ? undefined : createTask}
+            onUpdateTask={readOnly ? undefined : updateTask}
+            onDeleteTask={readOnly ? undefined : deleteTask}
+            procurementRequests={requests}
+            onLinkProcurement={readOnly ? undefined : createPrForTask}
+            readOnly={readOnly}
+          />
         )
       ) : (
         <ProcurementRequests
