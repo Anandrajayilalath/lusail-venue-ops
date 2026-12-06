@@ -29,7 +29,7 @@ export function isCorporateEmail(email) {
 
 // Default roster loaded once when the staff table is empty (PIN 1234 for all).
 export const DEFAULT_STAFF_ROSTER = [
-  { fullName: 'Rashid Manzur', email: 'r.manzur@lcsc.qa', role: 'Head', team: 'Operations' },
+  { fullName: 'Syed Rashed Manzur', email: 'r.manzur@lcsc.qa', role: 'Head', team: 'Operations' },
   { fullName: 'Anand Amirtharaj', email: 'anand.amirtharaj@circuitlosail.com', role: 'Supervisor', team: 'Operations' },
   { fullName: 'Haseeb Ali', email: 'Haseeb.Ali@lcsc.qa', role: 'Supervisor', team: 'Operations' },
   { fullName: 'Mohamed Sinada', email: 'Mohamed.Sinada@lcsc.qa', role: 'Supervisor', team: 'Operations' },
