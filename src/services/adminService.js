@@ -14,7 +14,7 @@ export const STAFF_TEAMS = [
   'Marcomm',
 ];
 
-export const STAFF_ROLES = ['Head', 'Supervisor', 'Technician'];
+export const STAFF_ROLES = ['Head', 'Admin', 'Supervisor', 'Technician'];
 
 // Roles allowed to manage staff accounts and verify/close tickets.
 export const MANAGER_ROLES = ['Head', 'Supervisor'];
@@ -100,12 +100,12 @@ function throwIfError(error) {
 function mapStaff(row) {
   return {
     id: row.staff_id,
-    fullName: row.full_name,
-    email: row.email,
-    passwordPin: row.password_pin,
-    team: row.team,
-    role: row.role,
-    active: row.active,
+    fullName: row.full_name || '',
+    email: row.email || '',
+    passwordPin: row.password_pin || '1234',
+    team: row.team || 'Operations',
+    role: STAFF_ROLES.includes(row.role) ? row.role : 'Technician',
+    active: row.active !== false,
   };
 }
 
@@ -122,11 +122,11 @@ export async function createStaffAccount(payload) {
   const { data, error } = await supabase
     .from('staff_accounts')
     .insert({
-      full_name: payload.fullName,
-      email: payload.email.trim().toLowerCase(),
-      password_pin: payload.passwordPin,
-      team: payload.team,
-      role: payload.role || 'Technician',
+      full_name: String(payload.fullName || 'Unnamed Staff').trim(),
+      email: String(payload.email || '').trim().toLowerCase(),
+      password_pin: String(payload.passwordPin || '1234').trim(),
+      team: payload.team || 'Operations',
+      role: STAFF_ROLES.includes(payload.role) ? payload.role : 'Technician',
       active: payload.active ?? true,
     })
     .select('*')
@@ -137,11 +137,11 @@ export async function createStaffAccount(payload) {
 
 export async function updateStaffAccount(id, patch) {
   const row = {};
-  if (patch.fullName !== undefined) row.full_name = patch.fullName;
-  if (patch.email !== undefined) row.email = patch.email.trim().toLowerCase();
-  if (patch.passwordPin !== undefined) row.password_pin = patch.passwordPin;
-  if (patch.team !== undefined) row.team = patch.team;
-  if (patch.role !== undefined) row.role = patch.role;
+  if (patch.fullName !== undefined) row.full_name = String(patch.fullName || 'Unnamed Staff').trim();
+  if (patch.email !== undefined) row.email = String(patch.email || '').trim().toLowerCase();
+  if (patch.passwordPin !== undefined) row.password_pin = String(patch.passwordPin || '1234').trim();
+  if (patch.team !== undefined) row.team = patch.team || 'Operations';
+  if (patch.role !== undefined) row.role = STAFF_ROLES.includes(patch.role) ? patch.role : 'Technician';
   if (patch.active !== undefined) row.active = patch.active;
   const { data, error } = await supabase
     .from('staff_accounts')

@@ -83,12 +83,14 @@ function normalizeDate(val) {
 export function InventoryTab() {
   const {
     inventory,
+    inventoryLogs,
     currentUser,
     staffAccounts,
     createInventoryItem,
     updateInventoryItem,
     deleteInventoryItem,
-    logConsumption,
+    createInventoryLog,
+    updateInventoryLog,
     pushNotification,
   } = useApp();
 
@@ -106,24 +108,7 @@ export function InventoryTab() {
   const [toast, setToast] = useState('');
   const fileRef = useRef(null);
 
-  const storageKey = 'lic_inventory_logs_v1';
-  const [logs, setLogs] = useState(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const saveLogs = (next) => {
-    setLogs(next);
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
-    } catch {
-      /* ignore quota error */
-    }
-  };
+  const logs = inventoryLogs || [];
 
   const showToast = (msg) => {
     setToast(msg);
@@ -134,7 +119,7 @@ export function InventoryTab() {
     () =>
       inventory.filter((i) => {
         const limit = i.minLimit !== undefined && i.minLimit !== null ? Number(i.minLimit) : globalThreshold;
-        return Number(i.currentQty) < limit;
+        return Number(i.currentQty) <= limit;
       }),
     [inventory, globalThreshold]
   );
@@ -168,7 +153,7 @@ export function InventoryTab() {
 
   const triggerLowStockAlert = (item, newQty) => {
     const limit = item.minLimit !== undefined && item.minLimit !== null ? Number(item.minLimit) : globalThreshold;
-    if (newQty < limit && pushNotification) {
+    if (newQty <= limit && pushNotification) {
       pushNotification(
         `Low Stock Alert: ${item.itemCode}`,
         `${item.itemName} is now ${newQty} ${item.uom || item.unit || 'Pcs'} (below limit ${limit}). Reminder queued to OP.helpdesk@lcsc.qa`
@@ -209,9 +194,6 @@ export function InventoryTab() {
     const nextQty = Math.max(0, prevQty - amount);
     const nextConsumed = (Number(item.consumedQty) || 0) + amount;
 
-    if (logConsumption) {
-      await logConsumption(item.id, amount);
-    }
     await updateInventoryItem(item.id, {
       ...item,
       currentQty: nextQty,
@@ -233,7 +215,7 @@ export function InventoryTab() {
       ticketRef: ticketRef || '',
       notes: notes || '',
     };
-    saveLogs([entry, ...logs]);
+    await createInventoryLog(entry);
     triggerLowStockAlert(item, nextQty);
     setConsumeItem(null);
     showToast(`Logged consumption of ${amount} ${entry.uom} for ${item.itemCode}.`);
@@ -267,7 +249,7 @@ export function InventoryTab() {
       ticketRef: reference || '',
       notes: notes || '',
     };
-    saveLogs([entry, ...logs]);
+    await createInventoryLog(entry);
     setStockInModal(false);
     showToast(`${entryType}: +${amount} ${entry.uom} added to ${item.itemCode}.`);
   };
@@ -290,17 +272,11 @@ export function InventoryTab() {
       });
     }
 
-    const updatedLogs = logs.map((l) =>
-      l.id === logEntry.id
-        ? {
-            ...l,
-            returnedQty: (Number(l.returnedQty) || 0) + amount,
-            notes: [l.notes, `Returned ${amount} on ${date}${notes ? `: ${notes}` : ''}`]
-              .filter(Boolean)
-              .join(' | '),
-          }
-        : l
-    );
+    const returnedQty = (Number(logEntry.returnedQty) || 0) + amount;
+    const updatedNotes = [logEntry.notes, `Returned ${amount} on ${date}${notes ? `: ${notes}` : ''}`]
+      .filter(Boolean)
+      .join(' | ');
+    await updateInventoryLog(logEntry.id, { returnedQty, notes: updatedNotes });
 
     const returnRecord = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -317,7 +293,7 @@ export function InventoryTab() {
       notes: notes || `Returned from consumption by ${logEntry.technician}`,
     };
 
-    saveLogs([returnRecord, ...updatedLogs]);
+    await createInventoryLog(returnRecord);
     setReturnEntry(null);
     showToast(`Returned ${amount} ${logEntry.uom} of ${logEntry.itemCode} back to stock.`);
   };
@@ -344,19 +320,13 @@ export function InventoryTab() {
       triggerLowStockAlert(item, nextQty);
     }
 
-    const updatedLogs = logs.map((l) =>
-      l.id === logEntry.id
-        ? {
-            ...l,
-            qty: updatedQty,
-            date,
-            technician,
-            ticketRef,
-            notes,
-          }
-        : l
-    );
-    saveLogs(updatedLogs);
+    await updateInventoryLog(logEntry.id, {
+      qty: updatedQty,
+      date,
+      technician,
+      ticketRef,
+      notes,
+    });
     setEditLogEntry(null);
     showToast(`Updated consumption record for ${logEntry.itemCode}.`);
   };
@@ -437,7 +407,7 @@ export function InventoryTab() {
         };
 
         const existing = inventory.find(
-          (it) => it.itemCode.toLowerCase() === payload.itemCode.toLowerCase()
+          (it) => String(it.itemCode || '').toLowerCase() === payload.itemCode.toLowerCase()
         );
         if (existing) {
           await updateInventoryItem(existing.id, { ...existing, ...payload });
@@ -655,7 +625,7 @@ export function InventoryTab() {
                       i.minLimit !== undefined && i.minLimit !== null
                         ? Number(i.minLimit)
                         : globalThreshold;
-                    const isLow = Number(i.currentQty) < limit;
+                    const isLow = Number(i.currentQty) <= limit;
                     return (
                       <tr key={i.id} className={`hover:bg-slate-800/35 ${isLow ? 'bg-rose-500/5' : ''}`}>
                         <td className="px-3 py-2 text-slate-500">{idx + 1}</td>

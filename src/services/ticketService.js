@@ -33,6 +33,7 @@ const settingKeys = {
   privateMode: 'private_mode',
   orgName: 'org_name',
   venueName: 'venue_name',
+  autoEmails: 'auto_emails',
 };
 
 function throwIfError(error) {
@@ -40,31 +41,34 @@ function throwIfError(error) {
 }
 
 function mapIssue(row) {
+  const taskCategory = row.task_category || row.category || 'CM';
   return {
-    id: row.ticket_id,
-    building: row.building,
-    floor: row.floor,
-    location: row.location,
+    id: row.ticket_id || `LIC-${row.ticket_number || ''}`,
+    building: row.building || '',
+    floor: row.floor || '',
+    location: row.location || '',
     subLocation: row.sub_location || '',
     unitNumber: row.unit_number || '',
     itemName: row.item_name || '',
-    scope: row.scope,
+    scope: row.scope || '',
     rootCause: row.root_cause || '',
-    description: row.description,
-    priority: row.priority,
-    essential: row.essential,
-    assignedOwner: row.assigned_owner,
+    description: row.description || '',
+    priority: row.priority || 'Medium',
+    essential: row.essential === true,
+    assignedOwner: row.assigned_owner || '',
     concernedName: row.concerned_name || '',
     concernedEmail: row.concerned_email || '',
     concernedWhatsapp: row.concerned_whatsapp || '',
-    taskCategory: row.task_category || 'CM',
+    category: row.category || taskCategory,
+    taskCategory,
     assignedTech: row.assigned_tech || '',
-    status: row.status,
-    createdAt: row.created_at,
-    resolvedByOwner: row.resolved_by_owner,
-    resolvedByStaff: row.resolved_by_staff,
-    resolutionNotes: row.resolution_notes,
-    resolvedAt: row.resolved_at,
+    status: row.status || 'Open',
+    createdAt: row.created_at || null,
+    resolvedByOwner: row.resolved_by_owner || null,
+    resolvedByStaff: row.resolved_by_staff || null,
+    resolutionNotes: row.resolution_notes || '',
+    resolvedAt: row.resolved_at || null,
+    workHistory: Array.isArray(row.work_history) ? row.work_history : [],
     mapX: row.map_x === null || row.map_x === undefined ? null : Number(row.map_x),
     mapY: row.map_y === null || row.map_y === undefined ? null : Number(row.map_y),
     mapBuilding: row.map_building || null,
@@ -94,33 +98,38 @@ async function mapIssueWithPhotos(row) {
   return { ...issue, issuePhotoUrl, resolvedPhotoUrl };
 }
 
-function toIssueRow(payload) {
+function toIssueRow(payload, { insert = false } = {}) {
   const row = {};
-  if (payload.building !== undefined) row.building = payload.building;
-  if (payload.floor !== undefined) row.floor = payload.floor;
-  if (payload.location !== undefined) row.location = payload.location;
+  if (insert || payload.building !== undefined) row.building = payload.building || 'Other';
+  if (insert || payload.floor !== undefined) row.floor = payload.floor || 'N/A';
+  if (insert || payload.location !== undefined) row.location = payload.location || 'Other';
   if (payload.subLocation !== undefined) row.sub_location = payload.subLocation || null;
   if (payload.unitNumber !== undefined) row.unit_number = payload.unitNumber || null;
   if (payload.itemName !== undefined) row.item_name = payload.itemName || null;
-  if (payload.scope !== undefined) row.scope = payload.scope;
+  if (insert || payload.scope !== undefined) row.scope = payload.scope || 'General';
   if (payload.rootCause !== undefined) row.root_cause = payload.rootCause || null;
-  if (payload.description !== undefined) row.description = payload.description;
-  if (payload.priority !== undefined) row.priority = payload.priority;
-  if (payload.essential !== undefined) row.essential = payload.essential;
-  if (payload.assignedOwner !== undefined) row.assigned_owner = payload.assignedOwner;
-  if (payload.taskCategory !== undefined) row.task_category = payload.taskCategory || 'CM';
+  if (insert || payload.description !== undefined) row.description = payload.description || 'Issue registered without description';
+  if (insert || payload.priority !== undefined) row.priority = payload.priority || 'Medium';
+  if (insert || payload.essential !== undefined) row.essential = payload.essential === true;
+  if (insert || payload.assignedOwner !== undefined) row.assigned_owner = payload.assignedOwner || 'Operations';
+  if (payload.taskCategory !== undefined || payload.category !== undefined || insert) {
+    const category = payload.taskCategory || payload.category || 'CM';
+    row.task_category = category;
+    row.category = payload.category || category;
+  }
+  if (payload.workHistory !== undefined) row.work_history = Array.isArray(payload.workHistory) ? payload.workHistory : [];
   if (payload.assignedTech !== undefined) row.assigned_tech = payload.assignedTech || null;
   if (payload.concernedName !== undefined) row.concerned_name = payload.concernedName || null;
   if (payload.concernedEmail !== undefined) row.concerned_email = payload.concernedEmail || null;
   if (payload.concernedWhatsapp !== undefined) row.concerned_whatsapp = payload.concernedWhatsapp || null;
-  if (payload.status !== undefined) row.status = payload.status;
-  if (payload.resolvedByOwner !== undefined) row.resolved_by_owner = payload.resolvedByOwner;
-  if (payload.resolvedByStaff !== undefined) row.resolved_by_staff = payload.resolvedByStaff;
-  if (payload.resolutionNotes !== undefined) row.resolution_notes = payload.resolutionNotes;
-  if (payload.resolvedAt !== undefined) row.resolved_at = payload.resolvedAt;
+  if (insert || payload.status !== undefined) row.status = payload.status || 'Open';
+  if (payload.resolvedByOwner !== undefined) row.resolved_by_owner = payload.resolvedByOwner || null;
+  if (payload.resolvedByStaff !== undefined) row.resolved_by_staff = payload.resolvedByStaff || null;
+  if (payload.resolutionNotes !== undefined) row.resolution_notes = payload.resolutionNotes || null;
+  if (payload.resolvedAt !== undefined) row.resolved_at = payload.resolvedAt || null;
   if (payload.mapX !== undefined) row.map_x = payload.mapX;
   if (payload.mapY !== undefined) row.map_y = payload.mapY;
-  if (payload.mapBuilding !== undefined) row.map_building = payload.mapBuilding;
+  if (payload.mapBuilding !== undefined) row.map_building = payload.mapBuilding || null;
   return row;
 }
 
@@ -156,20 +165,22 @@ async function getIssueRow(id) {
 async function getSettingRows() {
   const { data, error } = await supabase
     .from('app_settings')
-    .select('setting_key, setting_value');
+    .select('setting_key, setting_value, auto_email_enabled, ohd_email');
   throwIfError(error);
   return data || [];
 }
 
 async function upsertSetting(settingKey, settingValue) {
-  const { error } = await supabase.from('app_settings').upsert(
-    {
-      setting_key: settingKey,
-      setting_value: settingValue,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'setting_key' }
-  );
+  const row = {
+    setting_key: settingKey,
+    setting_value: settingValue,
+    updated_at: new Date().toISOString(),
+  };
+  if (settingKey === settingKeys.autoEmails) {
+    row.auto_email_enabled = settingValue?.enabled === true;
+    row.ohd_email = settingValue?.recipients?.[0] || 'OP.helpdesk@lcsc.qa';
+  }
+  const { error } = await supabase.from('app_settings').upsert(row, { onConflict: 'setting_key' });
   throwIfError(error);
 }
 
@@ -186,7 +197,13 @@ export async function getSettings() {
     privateMode: values.private_mode ?? DEFAULT_SETTINGS.privateMode,
     orgName: values.org_name ?? DEFAULT_SETTINGS.orgName,
     venueName: values.venue_name ?? DEFAULT_SETTINGS.venueName,
-    autoEmails: values.auto_emails ?? DEFAULT_SETTINGS.autoEmails,
+    autoEmails: values.auto_emails ?? (() => {
+      const row = rows.find((item) => item.setting_key === settingKeys.autoEmails);
+      return {
+        enabled: row?.auto_email_enabled === true,
+        recipients: row?.ohd_email ? [row.ohd_email] : [...DEFAULT_SETTINGS.autoEmails.recipients],
+      };
+    })(),
   };
 }
 
@@ -199,7 +216,7 @@ export async function saveSettings(patch) {
   if (patch.privateMode !== undefined) writes.push(upsertSetting(settingKeys.privateMode, next.privateMode));
   if (patch.orgName !== undefined) writes.push(upsertSetting(settingKeys.orgName, next.orgName));
   if (patch.venueName !== undefined) writes.push(upsertSetting(settingKeys.venueName, next.venueName));
-  if (patch.autoEmails !== undefined) writes.push(upsertSetting('auto_emails', next.autoEmails));
+  if (patch.autoEmails !== undefined) writes.push(upsertSetting(settingKeys.autoEmails, next.autoEmails));
 
   await Promise.all(writes);
   return next;
@@ -348,7 +365,7 @@ export async function createIssue(payload) {
   const { issuePhoto, ...issuePayload } = payload;
   const { data, error } = await supabase
     .from('issues')
-    .insert(toIssueRow(issuePayload))
+    .insert(toIssueRow(issuePayload, { insert: true }))
     .select('*')
     .maybeSingle();
   throwIfError(error);
@@ -436,26 +453,46 @@ export async function addWorkHistory(entry) {
 // ---------- inventory ----------
 
 function mapItem(row) {
+  const unit = row.uom || row.unit || 'Pcs';
   return {
     id: row.item_id,
-    itemCode: row.item_code,
-    itemName: row.item_name,
+    itemCode: row.item_code || '',
+    itemName: row.item_name || '',
+    reportDate: row.report_date || '',
+    site: row.site || 'MAIN',
     scope: row.scope || '',
+    uom: unit,
+    unit,
+    openingQty: Number(row.opening_qty) || 0,
+    receivedQty: Number(row.received_qty) || 0,
+    consumedQty: Number(row.consumed_qty) || 0,
     currentQty: Number(row.current_qty) || 0,
     minLimit: Number(row.min_limit) || 0,
-    unit: row.unit || '',
-    updatedAt: row.updated_at,
+    closingAmountQar: Number(row.closing_amount_qar) || 0,
+    updatedAt: row.updated_at || null,
   };
 }
 
-function toItemRow(i) {
+function toItemRow(i, { insert = false } = {}) {
   const row = {};
-  if (i.itemCode !== undefined) row.item_code = i.itemCode.trim();
-  if (i.itemName !== undefined) row.item_name = i.itemName;
-  if (i.scope !== undefined) row.scope = i.scope || null;
-  if (i.currentQty !== undefined) row.current_qty = i.currentQty;
-  if (i.minLimit !== undefined) row.min_limit = i.minLimit;
-  if (i.unit !== undefined) row.unit = i.unit || null;
+  const itemCode = String(i.itemCode ?? '').trim();
+  const itemName = String(i.itemName ?? '').trim();
+  if (insert || i.itemCode !== undefined) row.item_code = itemCode || `ITEM-${Date.now()}`;
+  if (insert || i.itemName !== undefined) row.item_name = itemName || itemCode || 'Unnamed Item';
+  if (i.reportDate !== undefined || insert) row.report_date = i.reportDate || new Date().toISOString().slice(0, 10);
+  if (i.site !== undefined || insert) row.site = i.site || 'MAIN';
+  if (i.scope !== undefined || insert) row.scope = i.scope || 'General';
+  if (i.uom !== undefined || i.unit !== undefined || insert) {
+    const unit = i.uom || i.unit || 'Pcs';
+    row.unit = unit;
+    row.uom = unit;
+  }
+  if (i.openingQty !== undefined || insert) row.opening_qty = Number(i.openingQty) || 0;
+  if (i.receivedQty !== undefined || insert) row.received_qty = Number(i.receivedQty) || 0;
+  if (i.consumedQty !== undefined || insert) row.consumed_qty = Number(i.consumedQty) || 0;
+  if (i.currentQty !== undefined || insert) row.current_qty = Number(i.currentQty) || 0;
+  if (i.minLimit !== undefined || insert) row.min_limit = Number(i.minLimit) || 0;
+  if (i.closingAmountQar !== undefined || insert) row.closing_amount_qar = Number(i.closingAmountQar) || 0;
   return row;
 }
 
@@ -471,7 +508,7 @@ export async function getInventoryItems() {
 export async function createInventoryItem(payload) {
   const { data, error } = await supabase
     .from('inventory_items')
-    .insert(toItemRow(payload))
+    .insert(toItemRow(payload, { insert: true }))
     .select('*')
     .maybeSingle();
   throwIfError(error);
@@ -487,6 +524,85 @@ export async function updateInventoryItem(id, patch) {
     .maybeSingle();
   throwIfError(error);
   return data ? mapItem(data) : null;
+}
+
+function mapInventoryLog(row) {
+  return {
+    id: row.log_id,
+    itemId: row.item_id,
+    itemCode: row.item_code || '',
+    itemName: row.item_name || '',
+    type: row.entry_type || 'Consumption',
+    date: row.entry_date || '',
+    category: row.category || 'General',
+    uom: row.unit || 'Pcs',
+    qty: Number(row.quantity) || 0,
+    returnedQty: Number(row.returned_qty) || 0,
+    technician: row.technician || '',
+    ticketRef: row.ticket_ref || '',
+    notes: row.notes || '',
+  };
+}
+
+function toInventoryLogRow(entry) {
+  return {
+    item_id: entry.itemId ?? null,
+    item_code: entry.itemCode || null,
+    item_name: entry.itemName || null,
+    entry_type: entry.type || 'Consumption',
+    entry_date: entry.date || new Date().toISOString().slice(0, 10),
+    category: entry.category || 'General',
+    unit: entry.uom || entry.unit || 'Pcs',
+    quantity: Number(entry.qty) || 0,
+    returned_qty: Number(entry.returnedQty) || 0,
+    technician: entry.technician || null,
+    ticket_ref: entry.ticketRef || null,
+    notes: entry.notes || null,
+  };
+}
+
+export async function getInventoryLogs() {
+  const { data, error } = await supabase
+    .from('inventory_logs')
+    .select('*')
+    .order('entry_date', { ascending: false })
+    .order('log_id', { ascending: false });
+  throwIfError(error);
+  return (data || []).map(mapInventoryLog);
+}
+
+export async function createInventoryLog(entry) {
+  const { data, error } = await supabase
+    .from('inventory_logs')
+    .insert(toInventoryLogRow(entry))
+    .select('*')
+    .maybeSingle();
+  throwIfError(error);
+  return data ? mapInventoryLog(data) : null;
+}
+
+export async function updateInventoryLog(id, patch) {
+  const row = {};
+  if (patch.itemId !== undefined) row.item_id = patch.itemId;
+  if (patch.itemCode !== undefined) row.item_code = patch.itemCode || null;
+  if (patch.itemName !== undefined) row.item_name = patch.itemName || null;
+  if (patch.type !== undefined) row.entry_type = patch.type || 'Consumption';
+  if (patch.date !== undefined) row.entry_date = patch.date || new Date().toISOString().slice(0, 10);
+  if (patch.category !== undefined) row.category = patch.category || 'General';
+  if (patch.uom !== undefined || patch.unit !== undefined) row.unit = patch.uom || patch.unit || 'Pcs';
+  if (patch.qty !== undefined) row.quantity = Number(patch.qty) || 0;
+  if (patch.returnedQty !== undefined) row.returned_qty = Number(patch.returnedQty) || 0;
+  if (patch.technician !== undefined) row.technician = patch.technician || null;
+  if (patch.ticketRef !== undefined) row.ticket_ref = patch.ticketRef || null;
+  if (patch.notes !== undefined) row.notes = patch.notes || null;
+  const { data, error } = await supabase
+    .from('inventory_logs')
+    .update(row)
+    .eq('log_id', id)
+    .select('*')
+    .maybeSingle();
+  throwIfError(error);
+  return data ? mapInventoryLog(data) : null;
 }
 
 export async function deleteInventoryItem(id) {

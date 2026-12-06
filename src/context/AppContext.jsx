@@ -33,11 +33,12 @@ export function AppProvider({ children }) {
   const [subLocationSuggestions, setSubLocationSuggestions] = useState([]);
   const [venueLayout, setVenueLayout] = useState(null);
   const [inventory, setInventory] = useState([]);
+  const [inventoryLogs, setInventoryLogs] = useState([]);
   const [notifications, setNotifications] = useState([]);
 
   useEffect(() => {
     (async () => {
-      const [s, l, i, subs, layout, vis, maps, staff, log, inv] = await Promise.all([
+      const [s, l, i, subs, layout, vis, maps, staff, log, inv, invLogs] = await Promise.all([
         ticketService.getSettings(),
         ticketService.getMasterLists(),
         ticketService.getIssues(),
@@ -48,6 +49,7 @@ export function AppProvider({ children }) {
         adminService.getStaffAccounts(),
         adminService.getCommLog(),
         ticketService.getInventoryItems(),
+        ticketService.getInventoryLogs(),
       ]);
       setSettings(s);
       setLists(l);
@@ -58,6 +60,7 @@ export function AppProvider({ children }) {
       setBuildingLocations(maps);
       setCommLog(log);
       setInventory(inv);
+      setInventoryLogs(invLogs);
 
       if (staff.length === 0) {
         try {
@@ -179,6 +182,7 @@ export function AppProvider({ children }) {
       subLocationSuggestions,
       venueLayout,
       inventory,
+      inventoryLogs,
       notifications,
 
       pushNotification,
@@ -472,6 +476,21 @@ export function AppProvider({ children }) {
         const updated = await ticketService.updateInventoryItem(id, patch);
         return this.refreshInventory().then(() => updated);
       },
+      async refreshInventoryLogs() {
+        const logs = await ticketService.getInventoryLogs();
+        setInventoryLogs(logs);
+        return logs;
+      },
+      async createInventoryLog(payload) {
+        const created = await ticketService.createInventoryLog(payload);
+        await this.refreshInventoryLogs();
+        return created;
+      },
+      async updateInventoryLog(id, patch) {
+        const updated = await ticketService.updateInventoryLog(id, patch);
+        await this.refreshInventoryLogs();
+        return updated;
+      },
       async logConsumption(id, qty, notes = '') {
         const item = inventory.find((i) => i.id === id);
         if (!item) return null;
@@ -493,7 +512,7 @@ export function AppProvider({ children }) {
         return this.refreshInventory();
       },
     }),
-    [settings, isStaff, currentUser, staffAccounts, moduleVisibility, buildingLocations, commLog, issues, lists, subLocationSuggestions, venueLayout, inventory]
+    [settings, isStaff, currentUser, staffAccounts, moduleVisibility, buildingLocations, commLog, issues, lists, subLocationSuggestions, venueLayout, inventory, inventoryLogs]
   );
 
   if (!settings || !lists || !moduleVisibility) {

@@ -41,7 +41,7 @@ export function IssuesBoard() {
         if (filters.location === 'Other') {
           return !lists.locations.includes(i.location);
         }
-        return i.location.toLowerCase().includes(filters.location.toLowerCase());
+        return (i.location || '').toLowerCase().includes(filters.location.toLowerCase());
       })
       .filter((i) => (filters.floor ? i.floor === filters.floor : true))
       .filter((i) => (filters.scope ? i.scope === filters.scope : true))
@@ -61,10 +61,10 @@ export function IssuesBoard() {
         if (!search.trim()) return true;
         const q = search.toLowerCase();
         return (
-          i.id.toLowerCase().includes(q) ||
-          i.description.toLowerCase().includes(q) ||
-          i.building.toLowerCase().includes(q) ||
-          i.location.toLowerCase().includes(q) ||
+          (i.id || '').toLowerCase().includes(q) ||
+          (i.description || '').toLowerCase().includes(q) ||
+          (i.building || '').toLowerCase().includes(q) ||
+          (i.location || '').toLowerCase().includes(q) ||
           i.subLocation?.toLowerCase().includes(q)
         );
       })

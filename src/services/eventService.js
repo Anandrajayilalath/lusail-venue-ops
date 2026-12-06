@@ -23,71 +23,70 @@ function throwIfError(error) {
 function mapTask(row) {
   return {
     id: row.task_id,
-    ref: row.task_ref || `TSK-${row.task_id}`,
-    event: row.event_name,
-    description: row.description,
+    ref: row.task_ref || `TSK-${row.task_id || 'NEW'}`,
+    event: row.event_name || 'GEN',
+    description: row.description || '',
     building: row.building || '',
     location: row.location || '',
     unitNumber: row.unit_number || '',
     scope: row.scope || '',
-    priority: row.priority,
-    leadDays: row.lead_days || 0,
-    eventDate: row.event_date,
-    prepStartDate: row.prep_start_date || row.event_date,
-    status: row.status,
+    priority: row.priority || 'Medium',
+    leadDays: Number(row.lead_days) || 0,
+    eventDate: row.event_date || '',
+    prepStartDate: row.prep_start_date || row.event_date || '',
+    status: row.status || 'Open',
     assignedTech: row.assigned_tech || '',
-    procurementId: row.procurement_id,
+    procurementId: row.procurement_id ?? null,
   };
 }
 
 function mapPr(row) {
   return {
     id: row.pr_id,
-    prNumber: row.pr_number,
-    requestDate: row.request_date,
-    event: row.event_name,
-    description: row.description,
-    category: row.category,
-    status: row.status,
-    stage: row.stage,
-    costQar: row.cost_qar === null ? 0 : Number(row.cost_qar),
+    prNumber: row.pr_number || `PR-${row.pr_id || 'NEW'}`,
+    requestDate: row.request_date || '',
+    event: row.event_name || 'GEN',
+    description: row.description || '',
+    category: row.category || 'Project',
+    status: row.status || 'Open',
+    stage: row.stage || 'PR Raised',
+    costQar: Number(row.cost_qar) || 0,
     poRef: row.po_ref || '',
-    taskId: row.task_id,
+    taskId: row.task_id ?? null,
   };
 }
 
-function toTaskRow(t) {
-  return {
-    task_ref: t.ref || null,
-    event_name: t.event,
-    description: t.description,
-    building: t.building || null,
-    location: t.location || null,
-    unit_number: t.unitNumber || null,
-    scope: t.scope || null,
-    priority: t.priority || 'Medium',
-    lead_days: Number(t.leadDays) || 0,
-    event_date: t.eventDate,
-    prep_start_date: t.prepStartDate || null,
-    status: t.status || 'Open',
-    assigned_tech: t.assignedTech || null,
-    procurement_id: t.procurementId ?? null,
-  };
+function toTaskRow(t, { insert = false } = {}) {
+  const row = {};
+  if (insert || t.ref !== undefined) row.task_ref = t.ref || null;
+  if (insert || t.event !== undefined) row.event_name = t.event || 'GEN';
+  if (insert || t.description !== undefined) row.description = t.description || 'Event preparation task';
+  if (t.building !== undefined) row.building = t.building || null;
+  if (t.location !== undefined) row.location = t.location || null;
+  if (t.unitNumber !== undefined) row.unit_number = t.unitNumber || null;
+  if (t.scope !== undefined) row.scope = t.scope || null;
+  if (insert || t.priority !== undefined) row.priority = t.priority || 'Medium';
+  if (insert || t.leadDays !== undefined) row.lead_days = Number(t.leadDays) || 0;
+  if (insert || t.eventDate !== undefined) row.event_date = t.eventDate || new Date().toISOString().slice(0, 10);
+  if (t.prepStartDate !== undefined) row.prep_start_date = t.prepStartDate || null;
+  if (insert || t.status !== undefined) row.status = t.status || 'Open';
+  if (t.assignedTech !== undefined) row.assigned_tech = t.assignedTech || null;
+  if (t.procurementId !== undefined) row.procurement_id = t.procurementId ?? null;
+  return row;
 }
 
-function toPrRow(p) {
-  const row = {
-    pr_number: p.prNumber,
-    request_date: p.requestDate,
-    event_name: p.event,
-    description: p.description,
-    category: p.category,
-    status: p.status || 'Open',
-    stage: p.stage || 'PR Raised',
-    cost_qar: p.costQar === undefined ? 0 : p.costQar,
-    po_ref: p.poRef || null,
-    task_id: p.taskId ?? null,
-  };
+function toPrRow(p, { insert = false } = {}) {
+  const row = {};
+  if (insert || p.prNumber !== undefined) row.pr_number = p.prNumber || `PR-${Date.now()}`;
+  if (insert || p.requestDate !== undefined) row.request_date = p.requestDate || new Date().toISOString().slice(0, 10);
+  if (insert || p.event !== undefined) row.event_name = p.event || 'GEN';
+  if (insert || p.description !== undefined) row.description = p.description || 'Procurement request';
+  if (insert || p.category !== undefined) row.category = p.category || 'Project';
+  if (insert || p.status !== undefined) row.status = p.status || 'Open';
+  if (insert || p.stage !== undefined) row.stage = p.stage || 'PR Raised';
+  if (insert || p.costQar !== undefined) row.cost_qar = Number(p.costQar) || 0;
+  if (p.poRef !== undefined) row.po_ref = p.poRef || null;
+  if (p.taskId !== undefined) row.task_id = p.taskId ?? null;
   return row;
 }
 
@@ -105,7 +104,7 @@ export async function getEventTasks() {
 export async function createEventTask(payload) {
   const { data, error } = await supabase
     .from('event_tasks')
-    .insert(toTaskRow(payload))
+    .insert(toTaskRow(payload, { insert: true }))
     .select('*')
     .maybeSingle();
   throwIfError(error);
@@ -115,7 +114,7 @@ export async function createEventTask(payload) {
 export async function updateEventTask(id, patch) {
   const { data, error } = await supabase
     .from('event_tasks')
-    .update(patch.procurementId !== undefined ? { procurement_id: patch.procurementId } : toTaskRow(patch))
+    .update(toTaskRow(patch))
     .eq('task_id', id)
     .select('*')
     .maybeSingle();
@@ -151,7 +150,7 @@ export async function getProcurementRequests() {
 export async function createProcurementRequest(payload) {
   const { data, error } = await supabase
     .from('procurement_requests')
-    .insert(toPrRow(payload))
+    .insert(toPrRow(payload, { insert: true }))
     .select('*')
     .maybeSingle();
   throwIfError(error);
@@ -181,6 +180,11 @@ export async function updateProcurementRequest(id, patch) {
 }
 
 export async function deleteProcurementRequest(id) {
+  const { error: unlinkError } = await supabase
+    .from('event_tasks')
+    .update({ procurement_id: null })
+    .eq('procurement_id', id);
+  throwIfError(unlinkError);
   const { error } = await supabase.from('procurement_requests').delete().eq('pr_id', id);
   throwIfError(error);
 }
