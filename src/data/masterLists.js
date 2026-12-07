@@ -55,7 +55,7 @@ export const DEFAULT_LOCATIONS = [
   'Gate (Main, North, South, East, West)',
   'Laydown Area',
   'Lift',
-  'Lounge (A, B, C, D / 1, 2, 3, 4)',
+  'Lounge',
   'Marshal',
   'Paddock Bridge',
   'Pitlane Entrance',
