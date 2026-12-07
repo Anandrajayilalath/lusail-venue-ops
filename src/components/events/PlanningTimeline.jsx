@@ -79,7 +79,7 @@ function TaskModal({ open, onClose, onSubmit, initial, allEvents }) {
             unitNumber: '',
             scope: 'Electrical',
             priority: 'Medium',
-            leadDays: 7,
+            leadDays: 3,
             eventDate: '',
             status: 'Open',
             assignedTech: '',
