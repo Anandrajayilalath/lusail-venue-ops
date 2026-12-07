@@ -221,6 +221,7 @@ function EditInspectionModal({ entry, onClose, onSave }) {
               <option value="Pass">Pass</option>
               <option value="Fail - Minor">Fail - Minor</option>
               <option value="Fail - Critical">Fail - Critical</option>
+              <option value="Fail - Major">Fail - Major</option>
             </Select>
           </Field>
           <Field label="WO Status">
