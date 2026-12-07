@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Search, ClipboardList, Check, X } from 'lucide-react';
-import { Badge, Input, EmptyState } from '@/components/ui/Primitives';
+import { Search, ClipboardList, Check, Pencil, Trash2 } from 'lucide-react';
+import { Badge, Input, Select, Button, Field, Modal, EmptyState } from '@/components/ui/Primitives';
 import { statusClasses } from '@/utils/format';
 
 function resultClasses(result) {
@@ -9,8 +9,9 @@ function resultClasses(result) {
   return 'bg-rose-500/15 text-rose-300 border-rose-500/40';
 }
 
-export function PpmExecutionLog({ inspections, onCloseWo }) {
+export function PpmExecutionLog({ inspections, onCloseWo, onUpdateInspection, onDeleteInspection }) {
   const [search, setSearch] = useState('');
+  const [editItem, setEditItem] = useState(null);
 
   const filtered = inspections.filter((i) => {
     const q = search.toLowerCase();
@@ -46,7 +47,7 @@ export function PpmExecutionLog({ inspections, onCloseWo }) {
         />
       ) : (
         <div className="rounded-xl border border-slate-800 overflow-x-auto">
-          <table className="w-full text-xs min-w-[1500px]">
+          <table className="w-full text-xs min-w-[1550px]">
             <thead className="bg-slate-900/90 text-slate-400">
               <tr className="text-left">
                 <th className="px-3 py-2 font-medium">SL</th>
@@ -66,7 +67,7 @@ export function PpmExecutionLog({ inspections, onCloseWo }) {
                 <th className="px-3 py-2 font-medium">Rectified By</th>
                 <th className="px-3 py-2 font-medium">Rectified</th>
                 <th className="px-3 py-2 font-medium">WO Status</th>
-                <th className="px-3 py-2" />
+                <th className="px-3 py-2 text-right font-medium">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70">
@@ -108,18 +109,40 @@ export function PpmExecutionLog({ inspections, onCloseWo }) {
                       {i.woStatus}
                     </Badge>
                   </td>
-                  <td className="px-3 py-2">
-                    {i.woStatus === 'Open' && i.result !== 'Pass' ? (
-                      <button
-                        onClick={() => onCloseWo(i.id)}
-                        className="p-1.5 rounded-lg text-emerald-400 hover:bg-emerald-500/10"
-                        title="Mark WO closed / rectified"
-                      >
-                        <Check size={14} />
-                      </button>
-                    ) : (
-                      <X size={14} className="text-slate-700" />
-                    )}
+                  <td className="px-3 py-2 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1">
+                      {i.woStatus === 'Open' && i.result !== 'Pass' && onCloseWo && (
+                        <button
+                          onClick={() => onCloseWo(i.id)}
+                          className="p-1.5 rounded-lg text-emerald-400 hover:bg-emerald-500/10"
+                          title="Mark WO closed / rectified"
+                        >
+                          <Check size={14} />
+                        </button>
+                      )}
+                      {onUpdateInspection && (
+                        <button
+                          onClick={() => setEditItem(i)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-sky-300 hover:bg-sky-500/10"
+                          title="Edit log entry"
+                        >
+                          <Pencil size={13} />
+                        </button>
+                      )}
+                      {onDeleteInspection && (
+                        <button
+                          onClick={() => {
+                            if (confirm(`Delete log entry for ${i.building} — ${i.item}?`)) {
+                              onDeleteInspection(i.id);
+                            }
+                          }}
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10"
+                          title="Delete log entry"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -127,6 +150,113 @@ export function PpmExecutionLog({ inspections, onCloseWo }) {
           </table>
         </div>
       )}
+
+      {editItem && (
+        <EditInspectionModal
+          entry={editItem}
+          onClose={() => setEditItem(null)}
+          onSave={async (patch) => {
+            await onUpdateInspection(editItem.id, patch);
+            setEditItem(null);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+function EditInspectionModal({ entry, onClose, onSave }) {
+  const [form, setForm] = useState({
+    loggedIssue: entry.loggedIssue || '',
+    inspectedBy: entry.inspectedBy || '',
+    inspectionDate: entry.inspectionDate || '',
+    result: entry.result || 'Pass',
+    woRef: entry.woRef || '',
+    assignedTo: entry.assignedTo || '',
+    rectifiedBy: entry.rectifiedBy || '',
+    rectifiedDate: entry.rectifiedDate || '',
+    woStatus: entry.woStatus || 'Closed',
+  });
+  const [saving, setSaving] = useState(false);
+
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await onSave(form);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Edit Inspection Log — ${entry.building}`}
+      subtitle={`${entry.location} · ${entry.item}`}
+      maxWidth="max-w-lg"
+    >
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <Field label="Logged Issue">
+          <Input value={form.loggedIssue} onChange={(e) => set('loggedIssue', e.target.value)} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Inspected By">
+            <Input value={form.inspectedBy} onChange={(e) => set('inspectedBy', e.target.value)} />
+          </Field>
+          <Field label="Inspection Date">
+            <Input
+              type="date"
+              value={form.inspectionDate}
+              onChange={(e) => set('inspectionDate', e.target.value)}
+            />
+          </Field>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          <Field label="Result">
+            <Select value={form.result} onChange={(e) => set('result', e.target.value)}>
+              <option value="Pass">Pass</option>
+              <option value="Fail - Minor">Fail - Minor</option>
+              <option value="Fail - Critical">Fail - Critical</option>
+            </Select>
+          </Field>
+          <Field label="WO Status">
+            <Select value={form.woStatus} onChange={(e) => set('woStatus', e.target.value)}>
+              <option value="Open">Open</option>
+              <option value="Closed">Closed</option>
+            </Select>
+          </Field>
+          <Field label="Certificate / WO #">
+            <Input value={form.woRef} onChange={(e) => set('woRef', e.target.value)} />
+          </Field>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          <Field label="Assigned To">
+            <Input value={form.assignedTo} onChange={(e) => set('assignedTo', e.target.value)} />
+          </Field>
+          <Field label="Rectified By">
+            <Input value={form.rectifiedBy} onChange={(e) => set('rectifiedBy', e.target.value)} />
+          </Field>
+          <Field label="Rectified Date">
+            <Input
+              type="date"
+              value={form.rectifiedDate}
+              onChange={(e) => set('rectifiedDate', e.target.value)}
+            />
+          </Field>
+        </div>
+        <div className="flex gap-2 pt-1">
+          <Button type="button" variant="ghost" onClick={onClose} className="flex-1">
+            Cancel
+          </Button>
+          <Button type="submit" disabled={saving} className="flex-1">
+            {saving ? 'Saving…' : 'Save Changes'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
