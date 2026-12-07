@@ -518,7 +518,7 @@ export function InventoryTab() {
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs">
-            <SlidersHorizontal size={13} className="text-amber-400" />
+           
             <span className="text-slate-400">OHD Alert Below:</span>
             <input
               type="number"
