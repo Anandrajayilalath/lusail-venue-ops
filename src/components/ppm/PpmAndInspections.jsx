@@ -11,14 +11,13 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
-import { Button, Input, Select } from '@/components/ui/Primitives';
+import { Button, Select } from '@/components/ui/Primitives';
 import { CalendarView, ListCalendarToggle } from '@/components/ui/CalendarView';
 import * as ppmService from '@/services/ppmService';
 import { SAMPLE_PPM_ASSETS } from '@/data/ppmSampleAssets';
-import { PpmRoadmap } from '@/components/ppm/PpmRoadmap';
+import { PpmRoadmap, LogInspectionModal } from '@/components/ppm/PpmRoadmap';
 import { PpmAssetRegister } from '@/components/ppm/PpmAssetRegister';
 import { PpmExecutionLog } from '@/components/ppm/PpmExecutionLog';
-import { LogInspectionModal } from '@/components/ppm/PpmRoadmap';
 import { exportPpmWorkbook } from '@/utils/ppmExport';
 
 const SUB_TABS = [
@@ -137,6 +136,7 @@ export function PpmAndInspections() {
     try {
       await ppmService.deletePpmTask(id);
       setTasks((ts) => ts.filter((t) => t.id !== id));
+      showToast('Scheduled inspection deleted.');
     } catch {
       setError('Could not delete the inspection.');
     }
@@ -171,8 +171,6 @@ export function PpmAndInspections() {
     }
   };
 
-  // Log an inspection: write the log row, update the roadmap row, optionally
-  // create a linked ticket for failures.
   const submitInspection = async (form) => {
     const task = form.task;
     const failed = form.result !== 'Pass';
@@ -240,13 +238,35 @@ export function PpmAndInspections() {
 
   const closeWo = async (logId) => {
     try {
-      const updated = await ppmService.updatePpmInspection(logId, {
+      await ppmService.updatePpmInspection(logId, {
         wo_status: 'Closed',
       });
       setInspections((l) => l.map((i) => (i.id === logId ? { ...i, woStatus: 'Closed' } : i)));
       showToast('Work order closed.');
     } catch {
       setError('Could not close the work order.');
+    }
+  };
+
+  const updateInspection = async (logId, patch) => {
+    try {
+      const updated = await ppmService.updatePpmInspection(logId, patch);
+      setInspections((l) =>
+        l.map((i) => (i.id === logId ? updated || { ...i, ...patch } : i))
+      );
+      showToast('Inspection log updated.');
+    } catch {
+      setError('Could not update the log entry.');
+    }
+  };
+
+  const deleteInspection = async (logId) => {
+    try {
+      await ppmService.deletePpmInspection(logId);
+      setInspections((l) => l.filter((i) => i.id !== logId));
+      showToast('Log entry deleted.');
+    } catch {
+      setError('Could not delete the log entry.');
     }
   };
 
@@ -424,7 +444,12 @@ export function PpmAndInspections() {
             />
           )}
           {subTab === 'log' && (
-            <PpmExecutionLog inspections={inspections} onCloseWo={closeWo} />
+            <PpmExecutionLog
+              inspections={inspections}
+              onCloseWo={closeWo}
+              onUpdateInspection={updateInspection}
+              onDeleteInspection={deleteInspection}
+            />
           )}
         </>
       )}
