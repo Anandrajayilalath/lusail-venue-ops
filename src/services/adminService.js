@@ -14,10 +14,10 @@ export const STAFF_TEAMS = [
   'Marcomm',
 ];
 
-export const STAFF_ROLES = ['Head', 'Admin', 'Supervisor', 'Technician'];
+export const STAFF_ROLES = ['Head of Department', 'Admin', 'Supervisor', 'Technician'];
 
 // Roles allowed to manage staff accounts and verify/close tickets.
-export const MANAGER_ROLES = ['Head', 'Supervisor'];
+export const MANAGER_ROLES = ['Head of Department', 'Supervisor'];
 
 // Accepted corporate email domains for internal sign-in.
 export const CORPORATE_DOMAINS = ['lcsc.qa', 'circuitlosail.com'];
@@ -29,20 +29,20 @@ export function isCorporateEmail(email) {
 
 // Default roster loaded once when the staff table is empty (PIN 1234 for all).
 export const DEFAULT_STAFF_ROSTER = [
-  { fullName: 'Syed Rashed Manzur', email: 'r.manzur@lcsc.qa', role: 'Head', team: 'Operations' },
+  { fullName: 'Syed Rashed Manzur', email: 'r.manzur@lcsc.qa', role: 'Head of Department', team: 'Operations' },
   { fullName: 'Anand Amirtharaj', email: 'anand.amirtharaj@circuitlosail.com', role: 'Supervisor', team: 'Operations' },
-  { fullName: 'Haseeb Ali', email: 'Haseeb.Ali@lcsc.qa', role: 'Supervisor', team: 'Operations' },
-  { fullName: 'Mohamed Sinada', email: 'Mohamed.Sinada@lcsc.qa', role: 'Supervisor', team: 'Operations' },
+  { fullName: 'Haseeb Ali Muhammad Naveed', email: 'Haseeb.Ali@lcsc.qa', role: 'Supervisor', team: 'Operations' },
+  { fullName: 'Mohamed Fakhraldeen Hashim Sinada', email: 'Mohamed.Sinada@lcsc.qa', role: 'Supervisor', team: 'Operations' },
   { fullName: 'Nagur Shaik', email: 'nagur.shaik@circuitlosail.com', role: 'Supervisor', team: 'Operations' },
-  { fullName: 'M. Bilal', email: 'm.bilal@circuitlosail.com', role: 'Supervisor', team: 'Operations' },
-  { fullName: 'Abid', email: 'abid@circuitlosail.com', role: 'Technician', team: 'Operations' },
-  { fullName: 'Hifsu', email: 'hifsu@circuitlosail.com', role: 'Technician', team: 'Operations' },
-  { fullName: 'Jagan', email: 'jagan@circuitlosail.com', role: 'Technician', team: 'Operations' },
-  { fullName: 'Sajeeva', email: 'sajeeva@circuitlosail.com', role: 'Technician', team: 'Operations' },
-  { fullName: 'Niraj', email: 'niraj@circuitlosail.com', role: 'Technician', team: 'Operations' },
-  { fullName: 'Sukhwinder', email: 'sukhwinder@circuitlosail.com', role: 'Technician', team: 'Operations' },
-  { fullName: 'Osama', email: 'osama@circuitlosail.com', role: 'Technician', team: 'Operations' },
-  { fullName: 'Sabu', email: 'sabu@circuitlosail.com', role: 'Technician', team: 'Operations' },
+  { fullName: 'MD Khaja Ahmed Bilal Mohiuddin', email: 'm.bilal@circuitlosail.com', role: 'Supervisor', team: 'Operations' },
+  { fullName: 'Abid Khan', email: 'abid.khan@circuitlosail.com', role: 'Technician', team: 'Operations' },
+  { fullName: 'Hifsurahman Thazhisseri', email: 'hifsu.rahman@circuitlosail.com', role: 'Technician', team: 'Operations' },
+  { fullName: 'Jega Theesh Waran Veera paththiran', email: 'veerapaththiran.j@circuitlosail.com', role: 'Technician', team: 'Operations' },
+  { fullName: 'Sajeewa Pradeep Kumara Iduruwa', email: 'sajeewa.pradeep@circuitlosail.com', role: 'Technician', team: 'Operations' },
+  { fullName: 'Niraj Dubey', email: 'niraj.dubey@circuitlosail.com', role: 'Technician', team: 'Operations' },
+  { fullName: 'Sukhwinder Singh', email: 'sukhwinder.singh@circuitlosail.com', role: 'Technician', team: 'Operations' },
+  { fullName: 'Osama Khaled', email: 'osama.khaled@circuitlosail.com', role: 'Technician', team: 'Operations' },
+  { fullName: 'Sabu KS', email: 'sabu.ks@circuitlosail.com', role: 'Technician', team: 'Operations' },
 ];
 
 export const MODULE_KEYS = ['issues', 'layout', 'ppm', 'events', 'comms'];
