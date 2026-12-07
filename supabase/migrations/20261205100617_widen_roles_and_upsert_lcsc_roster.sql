@@ -21,23 +21,23 @@
 
 ALTER TABLE staff_accounts DROP CONSTRAINT IF EXISTS staff_accounts_role_check;
 ALTER TABLE staff_accounts ADD CONSTRAINT staff_accounts_role_check
-  CHECK (role IN ('Head', 'Admin', 'Supervisor', 'Technician'));
+  CHECK (role IN ('Head of Department', 'Admin', 'Supervisor', 'Technician'));
 
 INSERT INTO staff_accounts (full_name, email, password_pin, team, role, active) VALUES
-  ('Syed Rashed Manzur', 'r.manzur@lcsc.qa', '1234', 'Operations', 'Head', true),
+  ('Syed Rashed Manzur', 'r.manzur@lcsc.qa', '1234', 'Operations', 'Head of Department', true),
   ('Anand Amirtharaj', 'anand.amirtharaj@circuitlosail.com', '1234', 'Operations', 'Supervisor', true),
   ('Haseeb Ali', 'haseeb.ali@lcsc.qa', '1234', 'Operations', 'Supervisor', true),
   ('Mohamed Sinada', 'mohamed.sinada@lcsc.qa', '1234', 'Operations', 'Supervisor', true),
   ('Nagur Shaik', 'nagur.shaik@circuitlosail.com', '1234', 'Operations', 'Supervisor', true),
   ('M. Bilal', 'm.bilal@circuitlosail.com', '1234', 'Operations', 'Supervisor', true),
-  ('Abid', 'abid@circuitlosail.com', '1234', 'MFMS / ASFM', 'Technician', true),
-  ('Hifsu', 'hifsu@circuitlosail.com', '1234', 'MFMS / ASFM', 'Technician', true),
-  ('Jagan', 'jagan@circuitlosail.com', '1234', 'MFMS / ASFM', 'Technician', true),
-  ('Sajeeva', 'sajeeva@circuitlosail.com', '1234', 'MFMS / ASFM', 'Technician', true),
-  ('Niraj', 'niraj@circuitlosail.com', '1234', 'MFMS / ASFM', 'Technician', true),
-  ('Sukhwinder', 'sukhwinder@circuitlosail.com', '1234', 'MFMS / ASFM', 'Technician', true),
-  ('Osama', 'osama@circuitlosail.com', '1234', 'MFMS / ASFM', 'Technician', true),
-  ('Sabu', 'sabu@circuitlosail.com', '1234', 'MFMS / ASFM', 'Technician', true)
+  ('Abid', 'abid@circuitlosail.com', '1234', 'Operations', 'Technician', true),
+  ('Hifsu', 'hifsu@circuitlosail.com', '1234', 'Operations', 'Technician', true),
+  ('Jagan', 'jagan@circuitlosail.com', '1234', 'Operations', 'Technician', true),
+  ('Sajeeva', 'sajeeva@circuitlosail.com', '1234', 'Operations', 'Technician', true),
+  ('Niraj', 'niraj@circuitlosail.com', '1234', 'Operations', 'Technician', true),
+  ('Sukhwinder', 'sukhwinder@circuitlosail.com', '1234', 'Operations', 'Technician', true),
+  ('Osama', 'osama@circuitlosail.com', '1234', 'Operations', 'Technician', true),
+  ('Sabu', 'sabu@circuitlosail.com', '1234', 'Operations', 'Technician', true)
 ON CONFLICT (email) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   password_pin = EXCLUDED.password_pin,
@@ -46,5 +46,5 @@ ON CONFLICT (email) DO UPDATE SET
 
 -- Keep the existing helpdesk admin account active as Head with PIN 1234.
 UPDATE staff_accounts
-SET role = 'Head', password_pin = '1234', active = true
+SET role = 'Head of Department', password_pin = '1234', active = true
 WHERE email = 'op.helpdesk@lcsc.qa';
