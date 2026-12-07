@@ -162,28 +162,30 @@ export function Header({ activeTab, onTabChange, onLogin }) {
         </div>
       </div>
 
-      {/* nav tabs — own row, horizontally scrollable on phones */}
-      <nav
-        className="px-2 sm:px-6 flex gap-1 overflow-x-auto border-t border-slate-800/60"
-        aria-label="Sections"
-      >
-        {(isStaff ? tabs : tabs.filter((t) => t.id === 'issues')).map((t) => (
-          <button
-            key={t.id}
-            onClick={() => isStaff && onTabChange(t.id)}
-            className={`relative whitespace-nowrap px-3 py-2.5 text-xs sm:text-sm font-medium transition ${
-              activeTab === t.id
-                ? 'text-sky-400'
-                : 'text-slate-400 hover:text-slate-200'
-            } ${isStaff ? '' : 'cursor-default'}`}
-          >
-            {t.label}
-            {isStaff && activeTab === t.id && (
-              <span className="absolute left-2 right-2 -bottom-px h-0.5 bg-sky-400 rounded-full" />
-            )}
-          </button>
-        ))}
-      </nav>
+      {/* nav tabs — only visible when staff is logged in */}
+      {isStaff && (
+        <nav
+          className="px-2 sm:px-6 flex gap-1 overflow-x-auto border-t border-slate-800/60"
+          aria-label="Sections"
+        >
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => onTabChange(t.id)}
+              className={`relative whitespace-nowrap px-3 py-2.5 text-xs sm:text-sm font-medium transition ${
+                activeTab === t.id
+                  ? 'text-sky-400'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {t.label}
+              {activeTab === t.id && (
+                <span className="absolute left-2 right-2 -bottom-px h-0.5 bg-sky-400 rounded-full" />
+              )}
+            </button>
+          ))}
+        </nav>
+      )}
 
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </header>
