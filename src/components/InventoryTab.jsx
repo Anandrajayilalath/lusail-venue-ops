@@ -10,7 +10,6 @@ import {
   Pencil,
   Upload,
   Download,
-  SlidersHorizontal,
 } from 'lucide-react';
 import { Modal, Field, Input, Select, Button, Badge, EmptyState } from '@/components/ui/Primitives';
 import { useApp } from '@/context/AppContext';
@@ -94,12 +93,13 @@ export function InventoryTab() {
     pushNotification,
   } = useApp();
 
-  const [subTab, setSubTab] = useState('master'); // 'master' | 'stocklog' | 'consumption'
+  const [subTab, setSubTab] = useState('master');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [globalThreshold, setGlobalThreshold] = useState(10);
 
-  const [itemModal, setItemModal] = useState(null); // null | 'new' | item
+  const [itemModal, setItemModal] = useState(null);
+  const [modalKey, setModalKey] = useState(0);
   const [consumeItem, setConsumeItem] = useState(null);
   const [stockInModal, setStockInModal] = useState(false);
   const [returnEntry, setReturnEntry] = useState(null);
@@ -108,24 +108,69 @@ export function InventoryTab() {
   const [toast, setToast] = useState('');
   const fileRef = useRef(null);
 
+  const metaStorageKey = 'lic_inventory_meta_v1';
+  const [itemMeta, setItemMeta] = useState(() => {
+    try {
+      const saved = localStorage.getItem(metaStorageKey);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const saveItemMeta = (code, metaPatch) => {
+    if (!code) return;
+    const key = String(code).trim().toUpperCase();
+    setItemMeta((prev) => {
+      const next = {
+        ...prev,
+        [key]: { ...(prev[key] || {}), ...metaPatch },
+      };
+      try {
+        localStorage.setItem(metaStorageKey, JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
+
+  const enrichedInventory = useMemo(() => {
+    return inventory.map((item) => {
+      const key = String(item.itemCode || '').trim().toUpperCase();
+      const meta = itemMeta[key] || {};
+      return {
+        ...item,
+        reportDate: item.reportDate || meta.reportDate || new Date().toISOString().slice(0, 10),
+        site: item.site || meta.site || 'MAIN',
+        uom: item.uom || item.unit || meta.uom || 'Pcs',
+        openingQty: item.openingQty ?? meta.openingQty ?? 0,
+        receivedQty: item.receivedQty ?? meta.receivedQty ?? 0,
+        consumedQty: item.consumedQty ?? meta.consumedQty ?? 0,
+        closingAmountQar: item.closingAmountQar ?? meta.closingAmountQar ?? 0,
+      };
+    });
+  }, [inventory, itemMeta]);
+
   const logs = inventoryLogs || [];
 
   const showToast = (msg) => {
     setToast(msg);
-    setTimeout(() => setToast(''), 3500);
+    setTimeout(() => setToast(''), 4000);
   };
 
   const lowStock = useMemo(
     () =>
-      inventory.filter((i) => {
-        const limit = i.minLimit !== undefined && i.minLimit !== null ? Number(i.minLimit) : globalThreshold;
+      enrichedInventory.filter((i) => {
+        const limit =
+          i.minLimit !== undefined && i.minLimit !== null ? Number(i.minLimit) : globalThreshold;
         return Number(i.currentQty) <= limit;
       }),
-    [inventory, globalThreshold]
+    [enrichedInventory, globalThreshold]
   );
 
   const filteredInventory = useMemo(() => {
-    return inventory.filter((i) => {
+    return enrichedInventory.filter((i) => {
       if (categoryFilter !== 'All') {
         const cat = (i.scope || i.category || 'General').toLowerCase();
         if (cat !== categoryFilter.toLowerCase()) return false;
@@ -139,7 +184,7 @@ export function InventoryTab() {
         (i.site || '').toLowerCase().includes(q)
       );
     });
-  }, [inventory, categoryFilter, search]);
+  }, [enrichedInventory, categoryFilter, search]);
 
   const stockInLogs = useMemo(
     () => logs.filter((l) => l.type === 'Stock Received' || l.type === 'Item Returned'),
@@ -152,7 +197,8 @@ export function InventoryTab() {
   );
 
   const triggerLowStockAlert = (item, newQty) => {
-    const limit = item.minLimit !== undefined && item.minLimit !== null ? Number(item.minLimit) : globalThreshold;
+    const limit =
+      item.minLimit !== undefined && item.minLimit !== null ? Number(item.minLimit) : globalThreshold;
     if (newQty <= limit && pushNotification) {
       pushNotification(
         `Low Stock Alert: ${item.itemCode}`,
@@ -161,29 +207,62 @@ export function InventoryTab() {
     }
   };
 
-  const handleSaveItem = async (form) => {
+  const toDbPayload = (data) => ({
+    itemCode: String(data.itemCode || '').trim(),
+    itemName: String(data.itemName || '').trim(),
+    scope: data.scope || 'General',
+    currentQty: Number(data.currentQty) || 0,
+    minLimit:
+      data.minLimit === '' || data.minLimit === null || data.minLimit === undefined
+        ? 10
+        : Number(data.minLimit) || 0,
+    unit: data.uom || data.unit || 'Pcs',
+  });
+
+  const handleSaveItem = async (form, keepOpenForNext = false) => {
     setError('');
+    const cleanCode = String(form.itemCode || '').trim();
+    if (itemModal === 'new') {
+      const duplicate = inventory.find(
+        (it) => String(it.itemCode || '').trim().toLowerCase() === cleanCode.toLowerCase()
+      );
+      if (duplicate) {
+        setError(`Unable to add: Item Number "${cleanCode}" is already added.`);
+        return false;
+      }
+    }
+
+    const metaFields = {
+      reportDate: form.reportDate || new Date().toISOString().slice(0, 10),
+      site: form.site || 'MAIN',
+      uom: form.uom || form.unit || 'Pcs',
+      openingQty: Number(form.openingQty) || 0,
+      receivedQty: Number(form.receivedQty) || 0,
+      consumedQty: Number(form.consumedQty) || 0,
+      closingAmountQar: Number(form.closingAmountQar) || 0,
+    };
+
     try {
-      const payload = {
-        ...form,
-        unit: form.uom || form.unit || 'Pcs',
-        openingQty: Number(form.openingQty) || 0,
-        receivedQty: Number(form.receivedQty) || 0,
-        consumedQty: Number(form.consumedQty) || 0,
-        currentQty: Number(form.currentQty) || 0,
-        closingAmountQar: Number(form.closingAmountQar) || 0,
-        minLimit: Number(form.minLimit) || 0,
-      };
+      const dbPayload = toDbPayload(form);
       if (itemModal === 'new') {
-        await createInventoryItem(payload);
-        showToast(`Added ${payload.itemCode} to Store Master.`);
+        await createInventoryItem(dbPayload);
+        saveItemMeta(cleanCode, metaFields);
+        showToast(`Added: ${cleanCode} — ${form.itemName}`);
+        if (keepOpenForNext) {
+          setModalKey((k) => k + 1);
+          return true;
+        }
       } else {
-        await updateInventoryItem(itemModal.id, payload);
-        showToast(`Updated ${payload.itemCode}.`);
+        await updateInventoryItem(itemModal.id, dbPayload);
+        saveItemMeta(cleanCode, metaFields);
+        showToast(`Updated: ${cleanCode} — ${form.itemName}`);
       }
       setItemModal(null);
-    } catch {
-      setError('Could not save item. Check if the Item Number already exists.');
+      return true;
+    } catch (err) {
+      const detail = err?.message ? ` (${err.message})` : '';
+      setError(`Unable to save item ${cleanCode}${detail}.`);
+      return false;
     }
   };
 
@@ -194,10 +273,10 @@ export function InventoryTab() {
     const nextQty = Math.max(0, prevQty - amount);
     const nextConsumed = (Number(item.consumedQty) || 0) + amount;
 
-    await updateInventoryItem(item.id, {
-      ...item,
-      currentQty: nextQty,
+    await updateInventoryItem(item.id, toDbPayload({ ...item, currentQty: nextQty }));
+    saveItemMeta(item.itemCode, {
       consumedQty: nextConsumed,
+      reportDate: date || item.reportDate,
     });
 
     const entry = {
@@ -222,17 +301,17 @@ export function InventoryTab() {
   };
 
   const handleStockInSubmit = async ({ itemId, entryType, qty, date, reference, notes }) => {
-    const item = inventory.find((i) => String(i.id) === String(itemId));
+    const item = enrichedInventory.find((i) => String(i.id) === String(itemId));
     const amount = Number(qty) || 0;
     if (!item || amount <= 0) return;
 
     const nextQty = (Number(item.currentQty) || 0) + amount;
     const nextReceived = (Number(item.receivedQty) || 0) + amount;
 
-    await updateInventoryItem(item.id, {
-      ...item,
-      currentQty: nextQty,
+    await updateInventoryItem(item.id, toDbPayload({ ...item, currentQty: nextQty }));
+    saveItemMeta(item.itemCode, {
       receivedQty: nextReceived,
+      reportDate: date || item.reportDate,
     });
 
     const entry = {
@@ -259,17 +338,14 @@ export function InventoryTab() {
     const maxReturnable = (Number(logEntry.qty) || 0) - (Number(logEntry.returnedQty) || 0);
     if (amount <= 0 || amount > maxReturnable) return;
 
-    const item = inventory.find(
+    const item = enrichedInventory.find(
       (i) => String(i.id) === String(logEntry.itemId) || i.itemCode === logEntry.itemCode
     );
     if (item) {
       const nextQty = (Number(item.currentQty) || 0) + amount;
       const nextConsumed = Math.max(0, (Number(item.consumedQty) || 0) - amount);
-      await updateInventoryItem(item.id, {
-        ...item,
-        currentQty: nextQty,
-        consumedQty: nextConsumed,
-      });
+      await updateInventoryItem(item.id, toDbPayload({ ...item, currentQty: nextQty }));
+      saveItemMeta(item.itemCode, { consumedQty: nextConsumed });
     }
 
     const returnedQty = (Number(logEntry.returnedQty) || 0) + amount;
@@ -306,17 +382,14 @@ export function InventoryTab() {
     const newNet = Math.max(0, updatedQty - (Number(logEntry.returnedQty) || 0));
     const diff = newNet - oldNet;
 
-    const item = inventory.find(
+    const item = enrichedInventory.find(
       (i) => String(i.id) === String(logEntry.itemId) || i.itemCode === logEntry.itemCode
     );
     if (item && diff !== 0) {
       const nextQty = Math.max(0, (Number(item.currentQty) || 0) - diff);
       const nextConsumed = Math.max(0, (Number(item.consumedQty) || 0) + diff);
-      await updateInventoryItem(item.id, {
-        ...item,
-        currentQty: nextQty,
-        consumedQty: nextConsumed,
-      });
+      await updateInventoryItem(item.id, toDbPayload({ ...item, currentQty: nextQty }));
+      saveItemMeta(item.itemCode, { consumedQty: nextConsumed });
       triggerLowStockAlert(item, nextQty);
     }
 
@@ -334,7 +407,9 @@ export function InventoryTab() {
   const applyThresholdToAll = async () => {
     const limit = Number(globalThreshold) || 0;
     await Promise.all(
-      inventory.map((item) => updateInventoryItem(item.id, { ...item, minLimit: limit }))
+      enrichedInventory.map((item) =>
+        updateInventoryItem(item.id, toDbPayload({ ...item, minLimit: limit }))
+      )
     );
     showToast(`Updated OHD low-stock alert threshold to < ${limit} across all items.`);
   };
@@ -346,7 +421,6 @@ export function InventoryTab() {
     try {
       const text = await file.text();
       const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-      // Locate header row (supports Store Master Report where row 9 is the header)
       const headerIdx = lines.findIndex((l) => {
         const lower = l.toLowerCase();
         return lower.includes('item number') || lower.includes('item code') || lower.includes('product name');
@@ -390,30 +464,38 @@ export function InventoryTab() {
             ? toNum(cells[idxClose])
             : Math.max(0, openVal + recVal - consVal);
 
-        const payload = {
-          reportDate: idxDate >= 0 ? normalizeDate(cells[idxDate]) : new Date().toISOString().slice(0, 10),
-          itemCode: code || `ITEM-${r}`,
-          itemName: name || code,
-          site: (idxSite >= 0 && cells[idxSite]) || 'MAIN',
+        const cleanCode = code || `ITEM-${r}`;
+        const uomVal = (idxUom >= 0 && cells[idxUom]) || 'Pcs';
+        const repDate = idxDate >= 0 ? normalizeDate(cells[idxDate]) : new Date().toISOString().slice(0, 10);
+        const siteVal = (idxSite >= 0 && cells[idxSite]) || 'MAIN';
+        const amtVal = idxAmt >= 0 ? toNum(cells[idxAmt]) : 0;
+
+        const dbPayload = {
+          itemCode: cleanCode,
+          itemName: name || cleanCode,
           scope: formattedStore,
-          uom: (idxUom >= 0 && cells[idxUom]) || 'Pcs',
-          unit: (idxUom >= 0 && cells[idxUom]) || 'Pcs',
-          openingQty: openVal,
-          receivedQty: recVal,
-          consumedQty: consVal,
           currentQty: closeVal,
-          closingAmountQar: idxAmt >= 0 ? toNum(cells[idxAmt]) : 0,
           minLimit: Number(globalThreshold) || 10,
+          unit: uomVal,
         };
 
         const existing = inventory.find(
-          (it) => String(it.itemCode || '').toLowerCase() === payload.itemCode.toLowerCase()
+          (it) => String(it.itemCode || '').toLowerCase() === cleanCode.toLowerCase()
         );
         if (existing) {
-          await updateInventoryItem(existing.id, { ...existing, ...payload });
+          await updateInventoryItem(existing.id, dbPayload);
         } else {
-          await createInventoryItem(payload);
+          await createInventoryItem(dbPayload);
         }
+        saveItemMeta(cleanCode, {
+          reportDate: repDate,
+          site: siteVal,
+          uom: uomVal,
+          openingQty: openVal,
+          receivedQty: recVal,
+          consumedQty: consVal,
+          closingAmountQar: amtVal,
+        });
         importedCount += 1;
       }
       showToast(`Imported ${importedCount} Store Master items from CSV.`);
@@ -494,11 +576,10 @@ export function InventoryTab() {
         </div>
       )}
 
-      {/* Top Controls: Sub-Views + Threshold Criteria + Import/Export */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {[
-            { id: 'master', label: `Stock Master Balance (${inventory.length})` },
+            { id: 'master', label: `Stock Master Balance (${enrichedInventory.length})` },
             { id: 'consumption', label: `Consumption Log (${consumptionLogs.length})` },
             { id: 'stocklog', label: `Stock In / Return Log (${stockInLogs.length})` },
           ].map((t) => (
@@ -518,7 +599,6 @@ export function InventoryTab() {
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs">
-           
             <span className="text-slate-400">OHD Alert Below:</span>
             <input
               type="number"
@@ -553,7 +633,6 @@ export function InventoryTab() {
         </div>
       </div>
 
-      {/* Store Category Filter Pills & Action Buttons */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1">
           {STORE_CATEGORIES.map((cat) => (
@@ -581,13 +660,19 @@ export function InventoryTab() {
           <Button variant="secondary" size="sm" onClick={() => setStockInModal(true)}>
             <ArrowUpCircle size={14} className="text-emerald-400" /> Stock In / Return
           </Button>
-          <Button variant="primary" size="sm" onClick={() => setItemModal('new')}>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              setError('');
+              setItemModal('new');
+            }}
+          >
             <Plus size={14} /> Add Store Item
           </Button>
         </div>
       </div>
 
-      {/* VIEW 1: STOCK MASTER BALANCE (Matches Store Master Report Format) */}
       {subTab === 'master' && (
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
           {filteredInventory.length === 0 ? (
@@ -680,7 +765,10 @@ export function InventoryTab() {
                               <ArrowDownCircle size={12} /> Consume
                             </button>
                             <button
-                              onClick={() => setItemModal(i)}
+                              onClick={() => {
+                                setError('');
+                                setItemModal(i);
+                              }}
                               className="p-1.5 rounded-lg text-slate-400 hover:text-sky-300 hover:bg-sky-500/10"
                               title="Edit item & alert limit"
                             >
@@ -709,7 +797,6 @@ export function InventoryTab() {
         </div>
       )}
 
-      {/* VIEW 2: CONSUMPTION LOG (With Return & Edit Buttons) */}
       {subTab === 'consumption' && (
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
           {consumptionLogs.length === 0 ? (
@@ -793,7 +880,6 @@ export function InventoryTab() {
         </div>
       )}
 
-      {/* VIEW 3: STOCK IN / RETURN LOG */}
       {subTab === 'stocklog' && (
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
           {stockInLogs.length === 0 ? (
@@ -853,15 +939,19 @@ export function InventoryTab() {
         </div>
       )}
 
-      {/* MODALS */}
       {itemModal && (
         <StoreItemModal
+          key={`${itemModal === 'new' ? 'new' : itemModal.id}-${modalKey}`}
           open
           initial={itemModal === 'new' ? null : itemModal}
           defaultThreshold={globalThreshold}
-          onClose={() => setItemModal(null)}
+          onClose={() => {
+            setError('');
+            setItemModal(null);
+          }}
           onSubmit={handleSaveItem}
           error={error}
+          toast={toast}
         />
       )}
 
@@ -877,7 +967,7 @@ export function InventoryTab() {
 
       {stockInModal && (
         <StockInModal
-          inventory={inventory}
+          inventory={enrichedInventory}
           onClose={() => setStockInModal(false)}
           onSubmit={handleStockInSubmit}
         />
@@ -903,7 +993,7 @@ export function InventoryTab() {
   );
 }
 
-function StoreItemModal({ open, initial, defaultThreshold, onClose, onSubmit, error }) {
+function StoreItemModal({ open, initial, defaultThreshold, onClose, onSubmit, error, toast }) {
   const [form, setForm] = useState(
     initial
       ? {
@@ -922,9 +1012,20 @@ function StoreItemModal({ open, initial, defaultThreshold, onClose, onSubmit, er
         }
       : { ...emptyItemForm, minLimit: defaultThreshold }
   );
+  const [saving, setSaving] = useState(false);
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const valid = form.itemCode.trim() && form.itemName.trim();
+
+  const handleAction = async (keepOpenForNext) => {
+    if (!valid || saving) return;
+    setSaving(true);
+    try {
+      await onSubmit(form, keepOpenForNext);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <Modal
@@ -936,10 +1037,16 @@ function StoreItemModal({ open, initial, defaultThreshold, onClose, onSubmit, er
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (valid) onSubmit(form);
+          handleAction(false);
         }}
         className="space-y-3"
       >
+        {toast && !error && (
+          <p className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2">
+            {toast}
+          </p>
+        )}
+
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <Field label="Item Number" required>
             <Input
@@ -947,6 +1054,7 @@ function StoreItemModal({ open, initial, defaultThreshold, onClose, onSubmit, er
               onChange={(e) => set('itemCode', e.target.value)}
               placeholder="e.g. CIVL-000023"
               disabled={!!initial}
+              autoFocus={!initial}
             />
           </Field>
           <Field label="Store Name / Category" required>
@@ -1055,12 +1163,23 @@ function StoreItemModal({ open, initial, defaultThreshold, onClose, onSubmit, er
             {error}
           </p>
         )}
-        <div className="flex gap-2 pt-1">
+        <div className="flex flex-wrap gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={onClose} className="flex-1">
             Cancel
           </Button>
-          <Button type="submit" disabled={!valid} className="flex-1">
-            <Plus size={15} /> {initial ? 'Save Changes' : 'Add Store Item'}
+          {!initial && (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!valid || saving}
+              onClick={() => handleAction(true)}
+              className="flex-1"
+            >
+              <Plus size={15} /> {saving ? 'Saving…' : 'Add & Next'}
+            </Button>
+          )}
+          <Button type="submit" disabled={!valid || saving} className="flex-1">
+            <Plus size={15} /> {saving ? 'Saving…' : initial ? 'Save Changes' : 'Add Item'}
           </Button>
         </div>
       </form>
@@ -1154,7 +1273,7 @@ function ConsumeStockModal({ item, currentUser, staffAccounts, onClose, onSubmit
           <strong className="text-slate-100">
             {remaining.toFixed(2)} {item.uom || item.unit || 'Pcs'}
           </strong>
-          {remaining < limit && (
+          {remaining <= limit && (
             <span className="block text-rose-300 mt-0.5">
               Below alert limit (&lt; {limit}) — will notify OP.helpdesk@lcsc.qa
             </span>
