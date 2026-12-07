@@ -7,6 +7,7 @@ import { useApp } from '@/context/AppContext';
 import { PRIORITIES } from '@/data/masterLists';
 import { MANAGER_ROLES } from '@/services/adminService';
 import { getUnitGrid } from '@/data/unitGrids';
+import { repeatFaultFor } from '@/utils/repeatFaults';
 import { notifyBody, whatsappUrl, emailUrl, copyToClipboard, locationPath } from '@/utils/format';
 
 const empty = {
@@ -37,6 +38,7 @@ export function RegisterIssueModal({ open, onClose }) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [created, setCreated] = useState(null);
+  const [forceSeparate, setForceSeparate] = useState(false);
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const technicians = staffAccounts.filter((a) => a.active && a.role === 'Technician');
@@ -61,24 +63,50 @@ export function RegisterIssueModal({ open, onClose }) {
     [form]
   );
 
-  // Exact duplicate detection: same Building + Location + Unit + Floor +
-  // Sub-Location + Item among open / ongoing issues.
+  // Live duplicate blocker: same Building + Location + Unit (or matching
+  // Item/description) on any Open / In Progress / Pending Verification ticket.
   const duplicates = useMemo(() => {
     if (!open) return [];
     const unresolved = issues.filter(
-      (i) => i.status === 'Open' || i.status === 'In Progress'
+      (i) =>
+        i.status === 'Open' ||
+        i.status === 'In Progress' ||
+        i.status === 'Pending Verification'
     );
     const norm = (s) => String(s || '').trim().toLowerCase();
-    return unresolved.filter(
-      (i) =>
-        i.building === form.building &&
-        i.location === form.location &&
-        norm(i.unitNumber) === norm(form.unitNumber) &&
-        i.floor === form.floor &&
-        norm(i.subLocation) === norm(form.subLocation) &&
-        norm(i.itemName) === norm(form.itemName)
-    );
+    const sameUnit =
+      form.building &&
+      form.location &&
+      unresolved.filter(
+        (i) =>
+          norm(i.building) === norm(form.building) &&
+          norm(i.location) === norm(form.location === 'Other' ? form.otherLocation : form.location) &&
+          norm(i.unitNumber) === norm(form.unitNumber)
+      );
+    const sameItem =
+      form.itemName &&
+      unresolved.filter(
+        (i) =>
+          norm(i.itemName) === norm(form.itemName) &&
+          (!form.description.trim() ||
+            norm(i.description).includes(norm(form.description.trim())) ||
+            norm(form.description.trim()).includes(norm(i.description)))
+      );
+    const seen = new Set();
+    return [...(sameUnit || []), ...(sameItem || [])].filter((i) => {
+      if (seen.has(i.id)) return false;
+      seen.add(i.id);
+      return true;
+    });
   }, [issues, form, open]);
+
+  // Repeat-cause detector over closed/resolved history.
+  const repeatFault = useMemo(
+    () => (open && form.building ? repeatFaultFor(form, issues) : null),
+    [issues, form, open]
+  );
+
+  const blockedByDuplicate = duplicates.length > 0 && !forceSeparate;
 
   const valid =
     form.building &&
@@ -114,6 +142,7 @@ export function RegisterIssueModal({ open, onClose }) {
     setIssuePhoto(null);
     setSaveError('');
     setCreated(null);
+    setForceSeparate(false);
     onClose();
   };
 
@@ -186,29 +215,61 @@ export function RegisterIssueModal({ open, onClose }) {
             )}
           </div>
 
-          {/* duplicate warning */}
+          {/* duplicate blocker — requires explicit confirmation to continue */}
           {duplicates.length > 0 && (
-            <div className="rounded-xl bg-amber-500/10 border border-amber-500/40 p-3">
-              <div className="flex items-center gap-2 text-amber-300 text-xs font-semibold mb-2">
-                <AlertTriangle size={14} /> Exact duplicate
-                {duplicates.length > 1 ? 's' : ''} detected
+            <div className="rounded-xl bg-rose-500/10 border border-rose-500/40 p-3">
+              <div className="flex items-center gap-2 text-rose-300 text-xs font-semibold mb-2">
+                <AlertTriangle size={14} /> Existing ticket already open at this location / item
               </div>
               <div className="space-y-1.5 max-h-32 overflow-y-auto">
                 {duplicates.map((d) => (
                   <div
                     key={d.id}
-                    className="flex items-center justify-between gap-2 text-xs bg-slate-900/60 rounded-lg px-2.5 py-1.5"
+                    className="text-xs bg-slate-900/60 rounded-lg px-2.5 py-1.5 space-y-0.5"
                   >
-                    <span className="font-mono text-amber-200">{d.id}</span>
-                    <span className="text-slate-300 truncate">
-                      {locationPath(d)}
-                    </span>
-                    <Badge className="bg-slate-700/60 text-slate-300 border-slate-600">
-                      {d.status}
-                    </Badge>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-rose-200">{d.id}</span>
+                      <Badge className="bg-slate-700/60 text-slate-300 border-slate-600">
+                        {d.status}
+                      </Badge>
+                    </div>
+                    <p className="text-slate-300 truncate">{d.description}</p>
+                    <p className="text-slate-500">
+                      Assigned: {d.assignedTech || d.assignedOwner || '—'}
+                    </p>
                   </div>
                 ))}
               </div>
+              {blockedByDuplicate ? (
+                <button
+                  type="button"
+                  onClick={() => setForceSeparate(true)}
+                  className="mt-2 w-full rounded-lg border border-amber-500/50 bg-amber-500/15 px-3 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25 transition"
+                >
+                  These are separate — Register as Separate Issue
+                </button>
+              ) : (
+                <p className="mt-2 text-[11px] text-amber-300/90">
+                  Confirmed as a separate issue — you can submit below.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* repeat-fault detector */}
+          {repeatFault && (
+            <div className="rounded-xl bg-amber-500/10 border border-amber-500/40 p-3">
+              <div className="flex items-center gap-2 text-amber-300 text-xs font-semibold">
+                <AlertTriangle size={14} /> {repeatFault.kind} — {repeatFault.count}x
+              </div>
+              <p className="text-[11px] text-amber-200/80 mt-1">
+                Past tickets: {repeatFault.ticketIds.join(', ')}
+              </p>
+              {repeatFault.rootCauses.length > 0 && (
+                <p className="text-[11px] text-amber-200/80">
+                  Previous root causes: {repeatFault.rootCauses.join(' · ')}
+                </p>
+              )}
             </div>
           )}
 
@@ -475,7 +536,7 @@ export function RegisterIssueModal({ open, onClose }) {
             </Button>
             <Button
               type="submit"
-              disabled={!valid || saving}
+              disabled={!valid || saving || blockedByDuplicate}
               className="flex-1"
             >
               {saving ? 'Saving…' : 'Register Issue'}

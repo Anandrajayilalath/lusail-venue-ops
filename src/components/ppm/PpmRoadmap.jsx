@@ -10,6 +10,7 @@ import {
 import { Modal, Field, Input, Select, Textarea, Button, Badge, EmptyState } from '@/components/ui/Primitives';
 import { PPM_FREQUENCIES } from '@/services/ppmService';
 import { statusClasses, priorityClasses } from '@/utils/format';
+import { useApp } from '@/context/AppContext';
 
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
   new Date(2026, i, 1).toLocaleString(undefined, { month: 'short' })
@@ -191,17 +192,22 @@ export function PpmRoadmap({
   const [creating, setCreating] = useState(false);
   const [newTask, setNewTask] = useState({
     building: '',
+    otherBuilding: '',
     floor: 'N/A (External / Single Level)',
+    otherFloor: '',
     location: '',
+    otherLocation: '',
     locationNo: '',
     room: '',
     scope: '',
+    otherScope: '',
     item: '',
     focus: '',
     priority: 'Medium',
     checklist: '',
     frequency: 'Monthly',
     assignedTech: '',
+    otherTech: '',
   });
 
   const repeatCounts = useMemo(() => {
@@ -430,9 +436,26 @@ export function PpmRoadmap({
         setForm={setNewTask}
         onClose={() => setCreating(false)}
         onSubmit={() => {
-          onCreateTask(newTask);
+          const resolved = {
+            ...newTask,
+            building: newTask.building === 'Other' ? (newTask.otherBuilding || 'Other').trim() : newTask.building,
+            floor: newTask.floor === 'Other' ? (newTask.otherFloor || 'N/A (External / Single Level)').trim() : newTask.floor,
+            location: newTask.location === 'Other' ? (newTask.otherLocation || 'Other').trim() : newTask.location,
+            scope: newTask.scope === 'Other' ? (newTask.otherScope || 'General').trim() : newTask.scope,
+            assignedTech:
+              newTask.assignedTech === 'Other' ? (newTask.otherTech || 'Unassigned').trim() : newTask.assignedTech,
+          };
+          onCreateTask(resolved);
           setCreating(false);
-          setNewTask((f) => ({ ...f, location: '', locationNo: '', room: '', item: '', focus: '' }));
+          setNewTask((f) => ({
+            ...f,
+            location: '',
+            otherLocation: '',
+            locationNo: '',
+            room: '',
+            item: '',
+            focus: '',
+          }));
         }}
       />
     </div>
@@ -440,8 +463,16 @@ export function PpmRoadmap({
 }
 
 function ScheduleModal({ open, form, setForm, onClose, onSubmit }) {
+  const { lists, staffAccounts } = useApp();
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const valid = form.building && form.location && form.item.trim();
+
+  const technicians = (staffAccounts || []).filter((a) => a.active && a.role === 'Technician');
+  const buildings = lists?.buildings || [];
+  const floors = lists?.floors || [];
+  const locations = lists?.locations || [];
+  const scopes = lists?.scopes || [];
+  const owners = lists?.owners || [];
 
   return (
     <Modal
@@ -454,14 +485,65 @@ function ScheduleModal({ open, form, setForm, onClose, onSubmit }) {
       <div className="space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Building / Area" required>
-            <Input value={form.building} onChange={(e) => set('building', e.target.value)} />
+            <Select value={form.building} onChange={(e) => set('building', e.target.value)}>
+              <option value="">Select building</option>
+              {buildings.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+              <option value="Other">Other</option>
+            </Select>
           </Field>
+          {form.building === 'Other' && (
+            <Field label="Specify Building" required>
+              <Input
+                value={form.building === 'Other' ? form.otherBuilding || '' : ''}
+                onChange={(e) => set('otherBuilding', e.target.value)}
+                placeholder="Type the building / area…"
+              />
+            </Field>
+          )}
           <Field label="Floor / Level">
-            <Input value={form.floor} onChange={(e) => set('floor', e.target.value)} />
+            <Select value={form.floor} onChange={(e) => set('floor', e.target.value)}>
+              <option value="">Select floor</option>
+              {floors.map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                </option>
+              ))}
+              <option value="Other">Other</option>
+            </Select>
           </Field>
+          {form.floor === 'Other' && (
+            <Field label="Specify Floor">
+              <Input
+                value={form.floor === 'Other' ? form.otherFloor || '' : ''}
+                onChange={(e) => set('otherFloor', e.target.value)}
+                placeholder="Type the floor / level…"
+              />
+            </Field>
+          )}
           <Field label="Location" required>
-            <Input value={form.location} onChange={(e) => set('location', e.target.value)} />
+            <Select value={form.location} onChange={(e) => set('location', e.target.value)}>
+              <option value="">Select location</option>
+              {locations.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+              <option value="Other">Other</option>
+            </Select>
           </Field>
+          {form.location === 'Other' && (
+            <Field label="Specify Location" required>
+              <Input
+                value={form.location === 'Other' ? form.otherLocation || '' : ''}
+                onChange={(e) => set('otherLocation', e.target.value)}
+                placeholder="Type the location…"
+              />
+            </Field>
+          )}
           <Field label="Location No. / Letter">
             <Input value={form.locationNo} onChange={(e) => set('locationNo', e.target.value)} />
           </Field>
@@ -469,8 +551,25 @@ function ScheduleModal({ open, form, setForm, onClose, onSubmit }) {
             <Input value={form.room} onChange={(e) => set('room', e.target.value)} />
           </Field>
           <Field label="Scope">
-            <Input value={form.scope} onChange={(e) => set('scope', e.target.value)} />
+            <Select value={form.scope} onChange={(e) => set('scope', e.target.value)}>
+              <option value="">Select scope</option>
+              {scopes.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+              <option value="Other">Other</option>
+            </Select>
           </Field>
+          {form.scope === 'Other' && (
+            <Field label="Specify Scope">
+              <Input
+                value={form.scope === 'Other' ? form.otherScope || '' : ''}
+                onChange={(e) => set('otherScope', e.target.value)}
+                placeholder="Type the scope…"
+              />
+            </Field>
+          )}
           <Field label="Item / Machinery" required>
             <Input value={form.item} onChange={(e) => set('item', e.target.value)} />
           </Field>
@@ -495,8 +594,30 @@ function ScheduleModal({ open, form, setForm, onClose, onSubmit }) {
             <Input value={form.checklist} onChange={(e) => set('checklist', e.target.value)} />
           </Field>
           <Field label="Assigned Tech / Vendor">
-            <Input value={form.assignedTech} onChange={(e) => set('assignedTech', e.target.value)} />
+            <Select value={form.assignedTech} onChange={(e) => set('assignedTech', e.target.value)}>
+              <option value="">— Select technician / vendor —</option>
+              {technicians.map((t) => (
+                <option key={t.id} value={t.fullName}>
+                  {t.fullName}
+                </option>
+              ))}
+              {owners.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+              <option value="Other">Other</option>
+            </Select>
           </Field>
+          {form.assignedTech === 'Other' && (
+            <Field label="Specify Tech / Vendor">
+              <Input
+                value={form.assignedTech === 'Other' ? form.otherTech || '' : ''}
+                onChange={(e) => set('otherTech', e.target.value)}
+                placeholder="Type the technician / vendor name…"
+              />
+            </Field>
+          )}
         </div>
         <div className="flex gap-2 pt-1">
           <Button variant="ghost" onClick={onClose} className="flex-1">

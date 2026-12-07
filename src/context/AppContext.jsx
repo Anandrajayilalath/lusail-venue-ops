@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { supabase } from '@/services/supabaseClient';
 import * as ticketService from '@/services/ticketService';
 import * as adminService from '@/services/adminService';
 import { DEFAULT_STAFF_ROSTER } from '@/services/adminService';
@@ -79,8 +80,47 @@ export function AppProvider({ children }) {
     })();
   }, []);
 
-  const showSystemAlert = async (title, body) => {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  // Live inventory sync: Supabase Realtime pushes any consume / return /
+  // stock-in change to every open screen instantly; a 15-second refetch
+  // covers dropped connections as a fallback.
+  useEffect(() => {
+    const applyLogs = async () => {
+      try {
+        setInventoryLogs(await ticketService.getInventoryLogs());
+      } catch { /* realtime payload applied on next poll */ }
+    };
+    const applyItems = async () => {
+      try {
+        setInventory(await ticketService.getInventoryItems());
+      } catch { /* realtime payload applied on next poll */ }
+    };
+
+    const channel = supabase
+      .channel('inventory-live')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'inventory_logs' },
+        applyLogs
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'inventory_items' },
+        applyItems
+      )
+      .subscribe();
+
+    const fallback = setInterval(() => {
+      applyLogs();
+      applyItems();
+    }, 15000);
+
+    return () => {
+      supabase.removeChannel(channel);
+      clearInterval(fallback);
+    };
+  }, []);
+
+  const showSystemAlert = async (title, body) => {    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
     try {
       if ('serviceWorker' in navigator) {
         const reg = await navigator.serviceWorker.ready;

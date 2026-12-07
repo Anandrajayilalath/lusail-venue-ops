@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Copy,
   Send,
@@ -22,6 +22,7 @@ import { Badge, Button, Select } from '@/components/ui/Primitives';
 import { PhotoLightbox } from '@/components/ui/PhotoLightbox';
 import { SubmitWorkModal, VerifyCloseModal, WorkHistoryPanel, EditIssueModal } from '@/components/issues/WorkflowModals';
 import { useApp } from '@/context/AppContext';
+import { repeatFaultFor } from '@/utils/repeatFaults';
 import {
   priorityClasses,
   statusClasses,
@@ -77,7 +78,7 @@ function Stepper({ status }) {
 }
 
 export function TicketCard({ issue, onResolve }) {
-  const { isStaff, currentUser, isManager, reopenIssue, deleteIssue, updateIssue, staffAccounts } = useApp();
+  const { isStaff, currentUser, isManager, reopenIssue, deleteIssue, updateIssue, staffAccounts, issues } = useApp();
   const [copied, setCopied] = useState(false);
   const [shared, setShared] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -87,6 +88,7 @@ export function TicketCard({ issue, onResolve }) {
   const technicians = staffAccounts.filter((a) => a.active && a.role === 'Technician');
   const isClosed = issue.status === 'Verified & Closed' || issue.status === 'Resolved' || issue.status === 'Closed';
   const isMyTicket = currentUser?.role === 'Technician' && issue.assignedTech === currentUser.fullName;
+  const repeatFault = useMemo(() => repeatFaultFor(issue, issues), [issue, issues]);
 
   const copyId = async () => {
     const ok = await copyToClipboard(issue.id);
@@ -163,6 +165,18 @@ export function TicketCard({ issue, onResolve }) {
             {issue.essential && (
               <Badge className="bg-rose-500/20 text-rose-300 border-rose-500/50">
                 <Flame size={10} /> Essential
+              </Badge>
+            )}
+            {repeatFault && (
+              <Badge
+                className={
+                  repeatFault.kind === 'Repeat Item Fault'
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                    : 'bg-orange-500/20 text-orange-300 border-orange-500/50'
+                }
+                title={`Past tickets: ${repeatFault.ticketIds.join(', ')}${repeatFault.rootCauses.length ? ` · Root causes: ${repeatFault.rootCauses.join(' · ')}` : ''}`}
+              >
+                <Flame size={10} /> {repeatFault.kind}: {repeatFault.count}x
               </Badge>
             )}
           </div>
