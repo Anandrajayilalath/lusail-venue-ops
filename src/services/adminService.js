@@ -84,10 +84,10 @@ export const FOLLOW_UP_STATUSES = [
 
 // Pre-configured Lusail Building → valid Location mappings (editable by Admin).
 export const DEFAULT_BUILDING_LOCATIONS = {
-  'Team Hospitality': ['Villa (01 to 16)', 'Lounge (A, B, C, D / 1, 2, 3, 4)', 'Lift', 'Toilets / Lavatory', 'Entrance', 'External'],
-  'Pit Building': ['Garage (1 to 50)', 'Lounge (A, B, C, D / 1, 2, 3, 4)', 'Lift', 'Toilets / Lavatory', 'Entrance', 'External'],
-  'Pit Garage': ['Garage (1 to 50)', 'Laydown Area', 'Entrance', 'External'],
-  Tunnels: ['Tunnel (1 to 6)'],
+  'Team Hospitality': ['Villa', 'Lounge', 'Lift', 'Toilets / Lavatory', 'Entrance', 'External'],
+  'Pit Building': ['Garage', 'Lounge', 'Lift', 'Toilets / Lavatory', 'Entrance', 'External'],
+  'Pit Garage': ['Garage', 'Laydown Area', 'Entrance', 'External'],
+  Tunnels: ['Tunnel'],
   Fanzone: ['Tent', 'Toilets / Lavatory', 'Laydown Area', 'Entrance', 'External'],
 };
 
