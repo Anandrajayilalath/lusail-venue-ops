@@ -10,7 +10,6 @@ import { PpmAndInspections } from '@/components/ppm/PpmAndInspections';
 import { EventTimelines } from '@/components/events/EventTimelines';
 import { CommunicationLog } from '@/components/CommunicationLog';
 import { InventoryTab } from '@/components/InventoryTab';
-import { StaffUserAccounts } from '@/components/StaffUserAccounts';
 import { TabErrorBoundary } from '@/components/ui/TabErrorBoundary';
 
 // Visible tab list shared by the shell and the header, so a hidden module can
@@ -64,7 +63,7 @@ function Shell() {
       <main className="w-full max-w-none px-3 sm:px-6 py-4 sm:py-6">
         <TabErrorBoundary key={activeTab}>
           {activeTab === 'mytasks' && <MyAssignedTasks />}
-          {activeTab === 'issues' && <IssuesBoard />}
+          {activeTab === 'issues' && <IssuesBoard onLogin={() => setLoginOpen(true)} />}
           {activeTab === 'ppm' && <PpmAndInspections />}
           {activeTab === 'events' && <EventTimelines />}
           {activeTab === 'comms' && <CommunicationLog />}
