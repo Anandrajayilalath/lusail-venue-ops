@@ -9,8 +9,6 @@ import {
   Map as MapIcon,
   Lock,
   Globe,
-  Eye,
-  EyeOff,
   RotateCcw,
   ShieldCheck,
   ShieldX,
@@ -50,6 +48,7 @@ export function VenueLayout({ onGoToIssues }) {
     refreshVenueLayout,
     issues,
     updateIssue,
+    lists,
   } = useApp();
 
   const fileRef = useRef(null);
@@ -67,9 +66,9 @@ export function VenueLayout({ onGoToIssues }) {
   const [eventTasks, setEventTasks] = useState([]);
 
   const zones = editMode ? draftZones : venueLayout.zones;
+  const selectedZone = editMode ? (draftZones || []).find((z) => z.id === selectedZoneId) || null : null;
   const isPublic = !settings.privateMode;
 
-  // Load overlay layers only when requested (keeps the map tab fast).
   const ensureLayers = async () => {
     if (ppmTasks.length === 0) {
       try {
@@ -112,7 +111,8 @@ export function VenueLayout({ onGoToIssues }) {
       await saveVenueLayout({ ...venueLayout, zones: draftZones });
       setEditMode(false);
       setDraftZones(null);
-    } catch (e) {
+      setSelectedZoneId(null);
+    } catch {
       setError('Could not save the layout. Please try again.');
     } finally {
       setSaving(false);
@@ -125,7 +125,7 @@ export function VenueLayout({ onGoToIssues }) {
     setError('');
     try {
       await uploadVenueLayoutImage(file);
-    } catch (e) {
+    } catch {
       setError('The image could not be uploaded. Use a PNG or JPEG up to 20 MB.');
     } finally {
       setUploading(false);
@@ -163,7 +163,6 @@ export function VenueLayout({ onGoToIssues }) {
   };
 
   const filteredIssues = useMemo(() => {
-    // same filtering as the map, reused for the side list
     const matches = (issue) => {
       if (filters.building && issue.building !== filters.building) return false;
       if (filters.location && issue.location !== filters.location) return false;
@@ -173,9 +172,10 @@ export function VenueLayout({ onGoToIssues }) {
         return false;
       if (filters.status) {
         const s = String(issue.status || '');
-        const ok = filters.status === 'Resolved/Closed'
-          ? s.startsWith('Resolved') || s === 'Closed'
-          : issue.status === filters.status;
+        const ok =
+          filters.status === 'Resolved/Closed'
+            ? s.startsWith('Resolved') || s === 'Closed'
+            : issue.status === filters.status;
         if (!ok) return false;
       }
       return true;
@@ -183,7 +183,6 @@ export function VenueLayout({ onGoToIssues }) {
     return issues.filter(matches);
   }, [issues, filters, layers.essentialOnly]);
 
-  // PPM overlay: inspections due on or before the target date, not completed.
   const ppmPins = useMemo(() => {
     if (!layers.ppm) return [];
     return ppmTasks
@@ -199,7 +198,6 @@ export function VenueLayout({ onGoToIssues }) {
       }));
   }, [layers.ppm, ppmTasks, filters.targetDate, filters.building]);
 
-  // Event overlay: setup tasks (purple squares) placed inside their zone.
   const eventPins = useMemo(() => {
     if (!layers.eventTasks) return [];
     return eventTasks
@@ -226,7 +224,6 @@ export function VenueLayout({ onGoToIssues }) {
 
   const selectedIssue = filteredIssues.find((i) => i.id === selectedIssueId) || null;
 
-  // Event-readiness: essential issues block readiness; minor ones don't.
   const readiness = useMemo(() => {
     const scoped = filters.building
       ? issues.filter((i) => i.building === filters.building)
@@ -246,7 +243,6 @@ export function VenueLayout({ onGoToIssues }) {
     />
   );
 
-  // Visitors only ever see the read-only map, and only when the board is public.
   if (!isStaff) {
     if (!isPublic) {
       return (
@@ -372,6 +368,53 @@ export function VenueLayout({ onGoToIssues }) {
         </Button>
       </div>
 
+      {/* Selected Area Name & Building/Location Mapping Bar */}
+      {editMode && selectedZone && (
+        <div className="rounded-xl border border-sky-500/40 bg-slate-900/95 p-3 flex flex-wrap items-center gap-3">
+          <span className="text-xs font-semibold text-sky-300">Selected Area:</span>
+          <input
+            type="text"
+            value={selectedZone.name || ''}
+            onChange={(e) => renameZone(selectedZone.id, e.target.value)}
+            placeholder="Type Area / Building Name…"
+            className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-1.5 text-xs text-slate-100 w-56 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          />
+          <select
+            value=""
+            onChange={(e) => {
+              if (!e.target.value) return;
+              renameZone(selectedZone.id, e.target.value);
+            }}
+            className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-1.5 text-xs text-slate-200 max-w-xs"
+          >
+            <option value="">Link to Building / Location…</option>
+            {(lists?.buildings || []).map((b) => (
+              <option key={`b-${b}`} value={b}>
+                Building: {b}
+              </option>
+            ))}
+            {(lists?.locations || []).map((loc) => (
+              <option key={`l-${loc}`} value={loc}>
+                Location: {loc}
+              </option>
+            ))}
+          </select>
+          <span className="text-[11px] text-slate-400">
+            Position: {Math.round(selectedZone.x)}%, {Math.round(selectedZone.y)}% · Size:{' '}
+            {Math.round(selectedZone.width)}% × {Math.round(selectedZone.height)}%
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => deleteZone(selectedZone.id)}
+            className="ml-auto text-rose-300 border-rose-500/40 hover:bg-rose-500/15"
+          >
+            <Trash2 size={13} /> Delete Area
+          </Button>
+        </div>
+      )}
+
       {error && (
         <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
           {error}
@@ -398,6 +441,7 @@ export function VenueLayout({ onGoToIssues }) {
         selectedZoneId={selectedZoneId}
         onSelectZone={setSelectedZoneId}
         onZoneGeometry={updateZoneGeometry}
+        onZoneRename={renameZone}
         onIssuePosition={handleIssuePosition}
         onSelectIssue={(issue) => setSelectedIssueId(issue.id)}
         ppmPins={ppmPins}
@@ -426,7 +470,7 @@ export function VenueLayout({ onGoToIssues }) {
         )}
         {editMode && (
           <span className="text-sky-300">
-            Drag areas to move or resize them; drag a pin to reposition its ticket.
+            Click an area to edit its name or link a building above; drag to move or resize; drag a pin to reposition its ticket.
           </span>
         )}
       </div>
@@ -491,7 +535,6 @@ function FullScreenOverlay({
 }) {
   return (
     <div className="fixed inset-0 z-50 bg-slate-950 flex flex-col">
-      {/* floating compact filter bar */}
       <div className="absolute top-2 left-2 right-2 z-40 pointer-events-none space-y-2">
         <div className="pointer-events-auto flex items-center gap-2 justify-end">
           {readiness}
