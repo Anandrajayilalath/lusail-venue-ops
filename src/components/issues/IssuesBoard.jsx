@@ -8,7 +8,7 @@ import { RegisterIssueModal } from '@/components/issues/RegisterIssueModal';
 import { ResolveModal } from '@/components/issues/ResolveModal';
 import { Button, EmptyState, Input, Select } from '@/components/ui/Primitives';
 
-export function IssuesBoard() {
+export function IssuesBoard({ onLogin }) {
   const { issues, settings, isStaff, lists } = useApp();
   const [filters, setFilters] = useState({
     status: '',
@@ -51,7 +51,7 @@ export function IssuesBoard() {
       .filter((i) =>
         filters.resolvedByOwner ? i.resolvedByOwner === filters.resolvedByOwner : true
       )
-        .filter((i) => (filters.taskCategory ? (i.taskCategory || 'CM') === filters.taskCategory : true))
+      .filter((i) => (filters.taskCategory ? (i.taskCategory || 'CM') === filters.taskCategory : true))
       .filter((i) => (filters.priority ? i.priority === filters.priority : true))
       .filter((i) =>
         filters.reportedDate ? dateKey(i.createdAt) === filters.reportedDate : true
@@ -88,6 +88,13 @@ export function IssuesBoard() {
         <p className="text-sm text-slate-400 mt-2 max-w-sm mx-auto">
           Staff can log in to view and manage issues.
         </p>
+        {onLogin && (
+          <div className="mt-6">
+            <Button variant="primary" onClick={onLogin}>
+              <Lock size={15} /> Staff Login
+            </Button>
+          </div>
+        )}
       </div>
     );
   }
@@ -187,4 +194,3 @@ function dateKey(isoDate) {
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
-
