@@ -110,7 +110,7 @@ export function AppProvider({ children }) {
     if (!currentUser) return;
     const myName = (currentUser.fullName || '').trim().toLowerCase();
     const myEmail = (currentUser.email || '').trim().toLowerCase();
-    const isMgr = ['Head', 'Supervisor'].includes(currentUser.role);
+    const isMgr = ['Head', 'Head of Department', 'Supervisor'].includes(currentUser.role);
     const seenAssignedKey = `lic_seen_assigned_${myEmail || myName}`;
     const seenVerifyKey = `lic_seen_verify_${myEmail || myName}`;
 
@@ -165,7 +165,8 @@ export function AppProvider({ children }) {
     return () => clearInterval(timer);
   }, [currentUser]);
 
-  const isManager = (user) => !!user && ['Head', 'Supervisor'].includes(user.role);
+  const isManager = (user) =>
+    !!user && ['Head', 'Head of Department', 'Supervisor'].includes(user.role);
 
   const value = useMemo(
     () => ({

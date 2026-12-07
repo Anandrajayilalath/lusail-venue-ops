@@ -16,10 +16,11 @@ import {
   ChevronDown,
   ClipboardList,
   Tag,
+  Pencil,
 } from 'lucide-react';
 import { Badge, Button, Select } from '@/components/ui/Primitives';
 import { PhotoLightbox } from '@/components/ui/PhotoLightbox';
-import { SubmitWorkModal, VerifyCloseModal, WorkHistoryPanel } from '@/components/issues/WorkflowModals';
+import { SubmitWorkModal, VerifyCloseModal, WorkHistoryPanel, EditIssueModal } from '@/components/issues/WorkflowModals';
 import { useApp } from '@/context/AppContext';
 import {
   priorityClasses,
@@ -81,7 +82,7 @@ export function TicketCard({ issue, onResolve }) {
   const [shared, setShared] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [lightbox, setLightbox] = useState(null);
-  const [workflowModal, setWorkflowModal] = useState(null); // 'submit' | 'verify' | 'history'
+  const [workflowModal, setWorkflowModal] = useState(null); // 'submit' | 'verify' | 'history' | 'edit'
 
   const technicians = staffAccounts.filter((a) => a.active && a.role === 'Technician');
   const isClosed = issue.status === 'Verified & Closed' || issue.status === 'Resolved' || issue.status === 'Closed';
@@ -345,14 +346,24 @@ export function TicketCard({ issue, onResolve }) {
           <Mail size={13} /> Email
         </Button>
         {isStaff && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setWorkflowModal('history')}
-            title="Work history log"
-          >
-            <ClipboardList size={13} /> History
-          </Button>
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setWorkflowModal('edit')}
+              title="Edit ticket details"
+            >
+              <Pencil size={13} /> Edit
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setWorkflowModal('history')}
+              title="Work history log"
+            >
+              <ClipboardList size={13} /> History
+            </Button>
+          </>
         )}
 
         <div className="ml-auto flex items-center gap-1.5">
@@ -415,6 +426,9 @@ export function TicketCard({ issue, onResolve }) {
           technicians={technicians}
           onClose={() => setWorkflowModal(null)}
         />
+      )}
+      {workflowModal === 'edit' && (
+        <EditIssueModal issue={issue} onClose={() => setWorkflowModal(null)} />
       )}
       {workflowModal === 'history' && (
         <WorkHistoryPanel ticketId={issue.id} onClose={() => setWorkflowModal(null)} />

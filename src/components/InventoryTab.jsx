@@ -217,6 +217,55 @@ export function InventoryTab() {
         ? 10
         : Number(data.minLimit) || 0,
     unit: data.uom || data.unit || 'Pcs',
+    reportDate: data.reportDate || undefined,
+    site: data.site || undefined,
+    openingQty: data.openingQty === undefined ? undefined : Number(data.openingQty) || 0,
+    receivedQty: data.receivedQty === undefined ? undefined : Number(data.receivedQty) || 0,
+    consumedQty: data.consumedQty === undefined ? undefined : Number(data.consumedQty) || 0,
+    closingAmountQar: data.closingAmountQar === undefined ? undefined : Number(data.closingAmountQar) || 0,
+  });
+
+  // Local mirror of every log entry, so history survives a Supabase hiccup.
+  const logStorageKey = 'lic_inventory_logs_backup_v1';
+  const mirrorLogsToLocalStorage = (updater) => {
+    try {
+      const saved = localStorage.getItem(logStorageKey);
+      const current = saved ? JSON.parse(saved) : [];
+      const next = updater(Array.isArray(current) ? current : []);
+      localStorage.setItem(logStorageKey, JSON.stringify(next.slice(0, 500)));
+    } catch {
+      /* storage unavailable — Supabase remains the record */
+    }
+  };
+  const persistLogEntry = (entry) => {
+    mirrorLogsToLocalStorage((list) => [entry, ...list]);
+    return createInventoryLog(entry);
+  };
+  const patchLogEntry = (id, patch) => {
+    mirrorLogsToLocalStorage((list) =>
+      list.map((l) => (String(l.id) === String(id) ? { ...l, ...patch } : l))
+    );
+    return updateInventoryLog(id, patch).catch((err) => {
+      // keep the local edit visible even if the cloud write fails
+      showToast(`Saved locally for log #${id} — cloud sync failed (${err?.message || 'unknown'}).`);
+      return null;
+    });
+  };
+
+  const buildLogEntry = (item, type, { qty, date, technician, ticketRef, notes, returnedQty = 0 }) => ({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    type,
+    date: date || new Date().toISOString().slice(0, 10),
+    itemId: item?.id ?? null,
+    itemCode: item?.itemCode || '',
+    itemName: item?.itemName || '',
+    category: item?.scope || 'General',
+    uom: item?.uom || item?.unit || 'Pcs',
+    qty: Number(qty) || 0,
+    returnedQty,
+    technician: technician || currentUser?.fullName || 'Staff',
+    ticketRef: ticketRef || '',
+    notes: notes || '',
   });
 
   const handleSaveItem = async (form, keepOpenForNext = false) => {
@@ -273,28 +322,14 @@ export function InventoryTab() {
     const nextQty = Math.max(0, prevQty - amount);
     const nextConsumed = (Number(item.consumedQty) || 0) + amount;
 
-    await updateInventoryItem(item.id, toDbPayload({ ...item, currentQty: nextQty }));
+    await updateInventoryItem(item.id, toDbPayload({ ...item, currentQty: nextQty, consumedQty: nextConsumed }));
     saveItemMeta(item.itemCode, {
       consumedQty: nextConsumed,
       reportDate: date || item.reportDate,
     });
 
-    const entry = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      type: 'Consumption',
-      date: date || new Date().toISOString().slice(0, 10),
-      itemId: item.id,
-      itemCode: item.itemCode,
-      itemName: item.itemName,
-      category: item.scope || 'General',
-      uom: item.uom || item.unit || 'Pcs',
-      qty: amount,
-      returnedQty: 0,
-      technician: technician || currentUser?.fullName || 'Staff',
-      ticketRef: ticketRef || '',
-      notes: notes || '',
-    };
-    await createInventoryLog(entry);
+    const entry = buildLogEntry(item, 'Consumption', { qty: amount, date, technician, ticketRef, notes });
+    await persistLogEntry(entry);
     triggerLowStockAlert(item, nextQty);
     setConsumeItem(null);
     showToast(`Logged consumption of ${amount} ${entry.uom} for ${item.itemCode}.`);
@@ -308,27 +343,20 @@ export function InventoryTab() {
     const nextQty = (Number(item.currentQty) || 0) + amount;
     const nextReceived = (Number(item.receivedQty) || 0) + amount;
 
-    await updateInventoryItem(item.id, toDbPayload({ ...item, currentQty: nextQty }));
+    await updateInventoryItem(item.id, toDbPayload({ ...item, currentQty: nextQty, receivedQty: nextReceived }));
     saveItemMeta(item.itemCode, {
       receivedQty: nextReceived,
       reportDate: date || item.reportDate,
     });
 
-    const entry = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      type: entryType,
-      date: date || new Date().toISOString().slice(0, 10),
-      itemId: item.id,
-      itemCode: item.itemCode,
-      itemName: item.itemName,
-      category: item.scope || 'General',
-      uom: item.uom || item.unit || 'Pcs',
+    const entry = buildLogEntry(item, entryType, {
       qty: amount,
+      date,
+      ticketRef: reference,
+      notes,
       technician: currentUser?.fullName || 'Storekeeper',
-      ticketRef: reference || '',
-      notes: notes || '',
-    };
-    await createInventoryLog(entry);
+    });
+    await persistLogEntry(entry);
     setStockInModal(false);
     showToast(`${entryType}: +${amount} ${entry.uom} added to ${item.itemCode}.`);
   };
@@ -344,7 +372,7 @@ export function InventoryTab() {
     if (item) {
       const nextQty = (Number(item.currentQty) || 0) + amount;
       const nextConsumed = Math.max(0, (Number(item.consumedQty) || 0) - amount);
-      await updateInventoryItem(item.id, toDbPayload({ ...item, currentQty: nextQty }));
+      await updateInventoryItem(item.id, toDbPayload({ ...item, currentQty: nextQty, consumedQty: nextConsumed }));
       saveItemMeta(item.itemCode, { consumedQty: nextConsumed });
     }
 
@@ -352,24 +380,16 @@ export function InventoryTab() {
     const updatedNotes = [logEntry.notes, `Returned ${amount} on ${date}${notes ? `: ${notes}` : ''}`]
       .filter(Boolean)
       .join(' | ');
-    await updateInventoryLog(logEntry.id, { returnedQty, notes: updatedNotes });
+    await patchLogEntry(logEntry.id, { returnedQty, notes: updatedNotes });
 
-    const returnRecord = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      type: 'Item Returned',
-      date: date || new Date().toISOString().slice(0, 10),
-      itemId: logEntry.itemId,
-      itemCode: logEntry.itemCode,
-      itemName: logEntry.itemName,
-      category: logEntry.category || 'General',
-      uom: logEntry.uom || 'Pcs',
+    const returnRecord = buildLogEntry(item, 'Item Returned', {
       qty: amount,
+      date,
       technician: logEntry.technician,
       ticketRef: logEntry.ticketRef || '',
       notes: notes || `Returned from consumption by ${logEntry.technician}`,
-    };
-
-    await createInventoryLog(returnRecord);
+    });
+    await persistLogEntry(returnRecord);
     setReturnEntry(null);
     showToast(`Returned ${amount} ${logEntry.uom} of ${logEntry.itemCode} back to stock.`);
   };
@@ -388,12 +408,12 @@ export function InventoryTab() {
     if (item && diff !== 0) {
       const nextQty = Math.max(0, (Number(item.currentQty) || 0) - diff);
       const nextConsumed = Math.max(0, (Number(item.consumedQty) || 0) + diff);
-      await updateInventoryItem(item.id, toDbPayload({ ...item, currentQty: nextQty }));
+      await updateInventoryItem(item.id, toDbPayload({ ...item, currentQty: nextQty, consumedQty: nextConsumed }));
       saveItemMeta(item.itemCode, { consumedQty: nextConsumed });
       triggerLowStockAlert(item, nextQty);
     }
 
-    await updateInventoryLog(logEntry.id, {
+    await patchLogEntry(logEntry.id, {
       qty: updatedQty,
       date,
       technician,
@@ -477,6 +497,12 @@ export function InventoryTab() {
           currentQty: closeVal,
           minLimit: Number(globalThreshold) || 10,
           unit: uomVal,
+          reportDate: repDate,
+          site: siteVal,
+          openingQty: openVal,
+          receivedQty: recVal,
+          consumedQty: consVal,
+          closingAmountQar: amtVal,
         };
 
         const existing = inventory.find(
