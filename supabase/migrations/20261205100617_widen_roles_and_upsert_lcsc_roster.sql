@@ -9,8 +9,8 @@
 2. Data (upsert, idempotent on email)
 - Inserts or updates all 14 LCSC staff with password/PIN 1234, active:
   - Head: Syed Rashed Manzur (r.manzur@lcsc.qa)
-  - Supervisors: Anand Amirtharaj, Haseeb Ali, Mohamed Sinada, Nagur Shaik, M. Bilal
-  - Technicians: Abid, Hifsu, Jagan, Sajeeva, Niraj, Sukhwinder, Osama, Sabu
+  - Supervisors: Anand Amirtharaj, Haseeb Ali Muhammad Naveed, Mohamed Fakhraldeen Hashim Sinada, Nagur Shaik, MD Khaja Ahmed Bilal Mohiuddin
+  - Technicians: Abid Khan, Hifsurahman Thazhisseri, Jega Theesh Waran Veera paththiran, Sajeewa Pradeep Kumara Iduruwa, Niraj Dubey, Sukhwinder Singh, Osama Khaled, Sabu KS
 - Keeps the existing OP.helpdesk@lcsc.qa admin account (Head, PIN 1234).
 3. Security
 - No policy or grant changes; existing RLS and grants unchanged.
