@@ -153,7 +153,7 @@ export function Header({ activeTab, onTabChange, onLogin }) {
               </Button>
             </>
           )}
-          {!isStaff && (
+          {!isStaff && !settings.privateMode && (
             <Button variant="primary" size="sm" onClick={onLogin}>
               <Lock size={14} /> <span className="hidden sm:inline">Staff Login</span>
               <span className="sm:hidden">Login</span>
