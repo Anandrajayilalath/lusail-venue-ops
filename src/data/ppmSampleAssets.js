@@ -75,7 +75,7 @@ export const SAMPLE_PPM_ASSETS = [
   {
     building: 'Team Hospitality',
     floor: 'FF (First Floor)',
-    location: 'Lounge (A, B, C, D / 1, 2, 3, 4)',
+    location: 'Lounge',
     location_no: 'A',
     room: 'Central Kitchen',
     scope: 'Mechanical',
@@ -87,7 +87,7 @@ export const SAMPLE_PPM_ASSETS = [
   {
     building: 'Team Hospitality',
     floor: 'FF (First Floor)',
-    location: 'Lounge (A, B, C, D / 1, 2, 3, 4)',
+    location: 'Lounge',
     location_no: 'A',
     room: 'Central Kitchen',
     scope: 'Mechanical',
@@ -99,7 +99,7 @@ export const SAMPLE_PPM_ASSETS = [
   {
     building: 'Team Hospitality',
     floor: 'FF (First Floor)',
-    location: 'Lounge (A, B, C, D / 1, 2, 3, 4)',
+    location: 'Lounge',
     location_no: 'A',
     room: 'Walk-In Cold Room',
     scope: 'HVAC',
