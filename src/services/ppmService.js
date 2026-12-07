@@ -159,6 +159,23 @@ function toInspectionRow(i) {
   };
 }
 
+function toInspectionPatchRow(patch) {
+  const row = {};
+  if (patch.loggedIssue !== undefined) row.logged_issue = patch.loggedIssue || null;
+  if (patch.inspectedBy !== undefined) row.inspected_by = patch.inspectedBy || null;
+  if (patch.inspectionDate !== undefined) row.inspection_date = patch.inspectionDate || null;
+  if (patch.inspectionTime !== undefined) row.inspection_time = patch.inspectionTime || null;
+  if (patch.result !== undefined) row.result = patch.result;
+  if (patch.woRef !== undefined) row.wo_ref = patch.woRef || null;
+  if (patch.assignedTo !== undefined) row.assigned_to = patch.assignedTo || null;
+  if (patch.rectifiedBy !== undefined) row.rectified_by = patch.rectifiedBy || null;
+  if (patch.rectifiedDate !== undefined) row.rectified_date = patch.rectifiedDate || null;
+  if (patch.rectifiedTime !== undefined) row.rectified_time = patch.rectifiedTime || null;
+  if (patch.woStatus !== undefined) row.wo_status = patch.woStatus;
+  if (patch.wo_status !== undefined) row.wo_status = patch.wo_status;
+  return row;
+}
+
 // Next due date = inspection date + frequency interval.
 export function computeNextDue(inspectionDate, frequency) {
   if (!inspectionDate) return '';
@@ -274,10 +291,15 @@ export async function createPpmInspection(payload) {
 export async function updatePpmInspection(id, patch) {
   const { data, error } = await supabase
     .from('ppm_inspections')
-    .update(patch)
+    .update(toInspectionPatchRow(patch))
     .eq('log_id', id)
     .select('*')
     .maybeSingle();
   throwIfError(error);
   return data ? mapInspection(data) : null;
+}
+
+export async function deletePpmInspection(id) {
+  const { error } = await supabase.from('ppm_inspections').delete().eq('log_id', id);
+  throwIfError(error);
 }
