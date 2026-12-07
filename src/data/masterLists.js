@@ -51,7 +51,7 @@ export const DEFAULT_LOCATIONS = [
   'Entrance',
   'Entrance Canopy',
   'External',
-  'Garage (1 to 50)',
+  'Garage',
   'Gate (Main, North, South, East, West)',
   'Laydown Area',
   'Lift',
@@ -69,9 +69,9 @@ export const DEFAULT_LOCATIONS = [
   'Toilets / Lavatory (Male, Female, Accessible)',
   'Tent',
   'Ticket Booth',
-  'Tunnel (1 to 6)',
+  'Tunnel',
   'Turn',
-  'Villa (1 to 16)',
+  'Villa',
   'Workshop',
 ];
 
