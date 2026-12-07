@@ -15,7 +15,7 @@ export const SAMPLE_PPM_ASSETS = [
   {
     building: 'Pit Building',
     floor: 'GF (Ground Floor)',
-    location: 'Garage (1 to 50)',
+    location: 'Garage',
     location_no: '05',
     room: 'Garage 05',
     scope: 'HVAC',
