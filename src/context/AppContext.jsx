@@ -208,6 +208,24 @@ export function AppProvider({ children }) {
   const isManager = (user) =>
     !!user && ['Head', 'Head of Department', 'Supervisor'].includes(user.role);
 
+  const refreshInventory = async () => {
+    const inv = await ticketService.getInventoryItems();
+    setInventory(inv);
+    return inv;
+  };
+
+  const refreshInventoryLogs = async () => {
+    const logs = await ticketService.getInventoryLogs();
+    setInventoryLogs(logs);
+    return logs;
+  };
+
+  const refreshCommLog = async () => {
+    const log = await adminService.getCommLog();
+    setCommLog(log);
+    return log;
+  };
+
   const value = useMemo(
     () => ({
       settings,
@@ -284,7 +302,9 @@ export function AppProvider({ children }) {
       },
       async createStaffAccount(payload) {
         await adminService.createStaffAccount(payload);
-        return this.refreshStaffAccounts();
+        const accounts = await adminService.getStaffAccounts();
+        setStaffAccounts(accounts);
+        return accounts;
       },
       async updateStaffAccount(id, patch) {
         const updated = await adminService.updateStaffAccount(id, patch);
@@ -316,14 +336,12 @@ export function AppProvider({ children }) {
         return next;
       },
 
-      async refreshCommLog() {
+      refreshCommLog,
+      async createCommEntry(payload) {
+        await adminService.createCommLog(payload);
         const log = await adminService.getCommLog();
         setCommLog(log);
         return log;
-      },
-      async createCommEntry(payload) {
-        await adminService.createCommLog(payload);
-        return this.refreshCommLog();
       },
       async updateCommEntry(id, patch) {
         const updated = await adminService.updateCommLog(id, patch);
@@ -504,33 +522,72 @@ export function AppProvider({ children }) {
         return ticketService.addWorkHistory({ ...entry, actor: entry.actor || currentUser?.fullName || 'System', actorRole: entry.actorRole || currentUser?.role || '' });
       },
 
-      async refreshInventory() {
-        const inv = await ticketService.getInventoryItems();
-        setInventory(inv);
-        return inv;
-      },
+      refreshInventory,
       async createInventoryItem(payload) {
         const item = await ticketService.createInventoryItem(payload);
-        return this.refreshInventory().then(() => item);
+        if (item) setInventory((list) => [...list, item]);
+        return item;
       },
       async updateInventoryItem(id, patch) {
-        const updated = await ticketService.updateInventoryItem(id, patch);
-        return this.refreshInventory().then(() => updated);
+        // Optimistic: apply the patch locally first so the UI reflects the
+        // change instantly, then reconcile with the saved row.
+        setInventory((list) =>
+          list.map((item) => (String(item.id) === String(id) ? { ...item, ...patch } : item))
+        );
+        try {
+          const updated = await ticketService.updateInventoryItem(id, patch);
+          if (updated) {
+            setInventory((list) =>
+              list.map((item) => (String(item.id) === String(id) ? updated : item))
+            );
+          }
+          return updated;
+        } catch (error) {
+          console.error('Inventory item update failed; local change kept', error);
+          return null;
+        }
       },
-      async refreshInventoryLogs() {
-        const logs = await ticketService.getInventoryLogs();
-        setInventoryLogs(logs);
-        return logs;
-      },
+      refreshInventoryLogs,
       async createInventoryLog(payload) {
-        const created = await ticketService.createInventoryLog(payload);
-        await this.refreshInventoryLogs();
-        return created;
+        const optimistic = {
+          ...payload,
+          id: payload.id || `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        };
+        setInventoryLogs((list) => [optimistic, ...list]);
+        try {
+          const created = await ticketService.createInventoryLog(payload);
+          if (created) {
+            setInventoryLogs((list) => [
+              created,
+              ...list.filter((entry) => entry.id !== optimistic.id),
+            ]);
+            return created;
+          }
+        } catch (error) {
+          console.error('Inventory log cloud sync failed; keeping local entry', error);
+        }
+        return optimistic;
       },
       async updateInventoryLog(id, patch) {
-        const updated = await ticketService.updateInventoryLog(id, patch);
-        await this.refreshInventoryLogs();
-        return updated;
+        setInventoryLogs((list) =>
+          list.map((entry) =>
+            String(entry.id) === String(id) ? { ...entry, ...patch } : entry
+          )
+        );
+        try {
+          const updated = await ticketService.updateInventoryLog(id, patch);
+          if (updated) {
+            setInventoryLogs((list) =>
+              list.map((entry) =>
+                String(entry.id) === String(id) ? updated : entry
+              )
+            );
+            return updated;
+          }
+        } catch (error) {
+          console.error('Inventory log cloud update failed; keeping local entry', error);
+        }
+        return null;
       },
       async logConsumption(id, qty, notes = '') {
         const item = inventory.find((i) => i.id === id);
@@ -546,11 +603,11 @@ export function AppProvider({ children }) {
             `${updated.itemCode} ${updated.itemName} at ${updated.currentQty} ${updated.unit || ''} (min ${updated.minLimit})`
           );
         }
-        return this.refreshInventory().then(() => updated);
+        return updated;
       },
       async deleteInventoryItem(id) {
         await ticketService.deleteInventoryItem(id);
-        return this.refreshInventory();
+        return refreshInventory();
       },
     }),
     [settings, isStaff, currentUser, staffAccounts, moduleVisibility, buildingLocations, commLog, issues, lists, subLocationSuggestions, venueLayout, inventory, inventoryLogs]

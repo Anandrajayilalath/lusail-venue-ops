@@ -239,7 +239,10 @@ export function InventoryTab() {
   };
   const persistLogEntry = (entry) => {
     mirrorLogsToLocalStorage((list) => [entry, ...list]);
-    return createInventoryLog(entry);
+    return Promise.resolve(createInventoryLog(entry)).catch((err) => {
+      showToast(`Log saved locally — cloud sync failed (${err?.message || 'unknown'}).`);
+      return null;
+    });
   };
   const patchLogEntry = (id, patch) => {
     mirrorLogsToLocalStorage((list) =>
@@ -322,14 +325,22 @@ export function InventoryTab() {
     const nextQty = Math.max(0, prevQty - amount);
     const nextConsumed = (Number(item.consumedQty) || 0) + amount;
 
-    await updateInventoryItem(item.id, toDbPayload({ ...item, currentQty: nextQty, consumedQty: nextConsumed }));
+    const entry = buildLogEntry(item, 'Consumption', { qty: amount, date, technician, ticketRef, notes });
+    // Log first, then adjust stock — a failure on either cloud write must not
+    // prevent the consumption record from appearing on screen.
+    mirrorLogsToLocalStorage((list) => [entry, ...list]);
+    createInventoryLog(entry).catch((err) =>
+      showToast(`Consumption for ${item.itemCode} saved locally — cloud sync failed (${err?.message || 'unknown'}).`)
+    );
+
     saveItemMeta(item.itemCode, {
       consumedQty: nextConsumed,
       reportDate: date || item.reportDate,
     });
+    updateInventoryItem(item.id, toDbPayload({ ...item, currentQty: nextQty, consumedQty: nextConsumed })).catch(
+      () => {}
+    );
 
-    const entry = buildLogEntry(item, 'Consumption', { qty: amount, date, technician, ticketRef, notes });
-    await persistLogEntry(entry);
     triggerLowStockAlert(item, nextQty);
     setConsumeItem(null);
     showToast(`Logged consumption of ${amount} ${entry.uom} for ${item.itemCode}.`);
