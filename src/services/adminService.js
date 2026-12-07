@@ -35,14 +35,14 @@ export const DEFAULT_STAFF_ROSTER = [
   { fullName: 'Mohamed Sinada', email: 'Mohamed.Sinada@lcsc.qa', role: 'Supervisor', team: 'Operations' },
   { fullName: 'Nagur Shaik', email: 'nagur.shaik@circuitlosail.com', role: 'Supervisor', team: 'Operations' },
   { fullName: 'M. Bilal', email: 'm.bilal@circuitlosail.com', role: 'Supervisor', team: 'Operations' },
-  { fullName: 'Abid', email: 'abid@circuitlosail.com', role: 'Technician', team: 'MFMS / ASFM' },
-  { fullName: 'Hifsu', email: 'hifsu@circuitlosail.com', role: 'Technician', team: 'MFMS / ASFM' },
-  { fullName: 'Jagan', email: 'jagan@circuitlosail.com', role: 'Technician', team: 'MFMS / ASFM' },
-  { fullName: 'Sajeeva', email: 'sajeeva@circuitlosail.com', role: 'Technician', team: 'MFMS / ASFM' },
-  { fullName: 'Niraj', email: 'niraj@circuitlosail.com', role: 'Technician', team: 'MFMS / ASFM' },
-  { fullName: 'Sukhwinder', email: 'sukhwinder@circuitlosail.com', role: 'Technician', team: 'MFMS / ASFM' },
-  { fullName: 'Osama', email: 'osama@circuitlosail.com', role: 'Technician', team: 'MFMS / ASFM' },
-  { fullName: 'Sabu', email: 'sabu@circuitlosail.com', role: 'Technician', team: 'MFMS / ASFM' },
+  { fullName: 'Abid', email: 'abid@circuitlosail.com', role: 'Technician', team: 'Operations' },
+  { fullName: 'Hifsu', email: 'hifsu@circuitlosail.com', role: 'Technician', team: 'Operations' },
+  { fullName: 'Jagan', email: 'jagan@circuitlosail.com', role: 'Technician', team: 'Operations' },
+  { fullName: 'Sajeeva', email: 'sajeeva@circuitlosail.com', role: 'Technician', team: 'Operations' },
+  { fullName: 'Niraj', email: 'niraj@circuitlosail.com', role: 'Technician', team: 'Operations' },
+  { fullName: 'Sukhwinder', email: 'sukhwinder@circuitlosail.com', role: 'Technician', team: 'Operations' },
+  { fullName: 'Osama', email: 'osama@circuitlosail.com', role: 'Technician', team: 'Operations' },
+  { fullName: 'Sabu', email: 'sabu@circuitlosail.com', role: 'Technician', team: 'Operations' },
 ];
 
 export const MODULE_KEYS = ['issues', 'layout', 'ppm', 'events', 'comms'];
