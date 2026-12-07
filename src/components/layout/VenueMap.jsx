@@ -42,6 +42,7 @@ export function VenueMap({
   selectedZoneId,
   onSelectZone,
   onZoneGeometry,
+  onZoneRename,
   onIssuePosition,
   onSelectIssue,
   fullScreen = false,
@@ -56,9 +57,9 @@ export function VenueMap({
   const [pinDrag, setPinDrag] = useState(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [inlineEditId, setInlineEditId] = useState(null);
+  const [inlineName, setInlineName] = useState('');
 
-  // Percent coordinates must be measured against the transformed inner layer
-  // so pin and zone math stays correct while zoomed.
   const toPercent = (clientX, clientY) => {
     const rect = innerRef.current.getBoundingClientRect();
     return {
@@ -167,7 +168,6 @@ export function VenueMap({
     zoomTo(zoom + (e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP));
   };
 
-  // Two-finger pinch-to-zoom: track both touches and scale by distance ratio.
   const handleTouchStart = (e) => {
     if (e.touches.length === 2) {
       const [a, b] = e.touches;
@@ -191,6 +191,14 @@ export function VenueMap({
 
   const handleTouchEnd = () => {
     pinchRef.current = null;
+  };
+
+  const commitInlineRename = (zoneId) => {
+    const trimmed = inlineName.trim();
+    if (trimmed && onZoneRename) {
+      onZoneRename(zoneId, trimmed);
+    }
+    setInlineEditId(null);
   };
 
   const visible = issues.filter((issue) => {
@@ -248,145 +256,181 @@ export function VenueMap({
           ['--map-zoom']: zoom,
         }}
       >
-      {/* background: uploaded key plan or decorative fallback */}
-      {layout.url ? (
-        <img
-          src={layout.url}
-          alt="Venue layout"
-          draggable={false}
-          className="absolute inset-0 w-full h-full object-cover"
-        />
-      ) : (
-        <>
-          <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900" />
-          <div
-            className="absolute inset-0 opacity-[0.07]"
-            style={{
-              backgroundImage:
-                'linear-gradient(to right, #38bdf8 1px, transparent 1px), linear-gradient(to bottom, #38bdf8 1px, transparent 1px)',
-              backgroundSize: '32px 32px',
-            }}
+        {/* background: uploaded key plan or decorative fallback */}
+        {layout.url ? (
+          <img
+            src={layout.url}
+            alt="Venue layout"
+            draggable={false}
+            className="absolute inset-0 w-full h-full object-cover"
           />
-          <svg
-            className="absolute inset-0 w-full h-full opacity-15"
-            viewBox="0 0 800 450"
-            fill="none"
-            preserveAspectRatio="xMidYMid slice"
-          >
-            <path
-              d="M80 280 Q140 120 260 160 T520 200 Q620 220 700 140 T760 300 Q700 380 560 350 T300 360 Q160 380 80 280 Z"
-              stroke="#38bdf8"
-              strokeWidth="3"
-              strokeDasharray="6 8"
+        ) : (
+          <>
+            <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900" />
+            <div
+              className="absolute inset-0 opacity-[0.07]"
+              style={{
+                backgroundImage:
+                  'linear-gradient(to right, #38bdf8 1px, transparent 1px), linear-gradient(to bottom, #38bdf8 1px, transparent 1px)',
+                backgroundSize: '32px 32px',
+              }}
             />
-          </svg>
-        </>
-      )}
-
-      {/* zones */}
-      {zones.map((zone) => {
-        const selected = editMode && selectedZoneId === zone.id;
-        return (
-          <div
-            key={zone.id}
-            onPointerDown={(e) => startZoneDrag(e, zone, 'move')}
-            className={`absolute rounded border transition-colors ${
-              editMode ? 'cursor-move' : 'pointer-events-none'
-            } ${
-              selected
-                ? 'border-sky-400 bg-sky-500/25 z-20'
-                : editMode
-                  ? 'border-dashed border-sky-500/50 bg-sky-500/10 hover:bg-sky-500/20'
-                  : 'border-sky-400/30 bg-sky-400/10'
-            }`}
-            style={{
-              left: `${zone.x}%`,
-              top: `${zone.y}%`,
-              width: `${zone.width}%`,
-              height: `${zone.height}%`,
-            }}
-          >
-            <span
-              className="absolute left-1 top-0.5 text-[10px] leading-tight font-medium text-sky-100/90 drop-shadow px-0.5 max-w-full line-clamp-2 origin-top-left"
-              style={{ transform: `scale(calc(1 / var(--map-zoom)))` }}
+            <svg
+              className="absolute inset-0 w-full h-full opacity-15"
+              viewBox="0 0 800 450"
+              fill="none"
+              preserveAspectRatio="xMidYMid slice"
             >
-              {zone.name}
-            </span>
-            {editMode && selected && (
-              <span
-                onPointerDown={(e) => startZoneDrag(e, zone, 'resize')}
-                className="absolute -right-1.5 -bottom-1.5 w-3.5 h-3.5 rounded-full bg-sky-400 border-2 border-slate-950 cursor-nwse-resize"
+              <path
+                d="M80 280 Q140 120 260 160 T520 200 Q620 220 700 140 T760 300 Q700 380 560 350 T300 360 Q160 380 80 280 Z"
+                stroke="#38bdf8"
+                strokeWidth="3"
+                strokeDasharray="6 8"
               />
-            )}
-          </div>
-        );
-      })}
+            </svg>
+          </>
+        )}
 
-      {/* ticket pins — inverse-scaled so dots stay pinpoint-small when zoomed */}
-      {visible.map((issue) => {
-        const auto = getAutoCoordinates(issue, zones);
-        const pos =
-          pinDrag?.id === issue.id
-            ? pinDrag
-            : {
-                x: issue.mapX ?? auto.x,
-                y: issue.mapY ?? auto.y,
-              };
-        return (
-          <button
-            key={issue.id}
-            type="button"
-            onPointerDown={(e) => startPinDrag(e, issue, pos)}
-            onClick={() => !editMode && onSelectIssue(issue)}
-            className={`absolute z-10 group ${editMode ? 'cursor-grab' : 'cursor-pointer'}`}
+        {/* zones */}
+        {zones.map((zone) => {
+          const selected = editMode && selectedZoneId === zone.id;
+          const isRenaming = editMode && inlineEditId === zone.id;
+          return (
+            <div
+              key={zone.id}
+              onPointerDown={(e) => {
+                if (isRenaming) {
+                  e.stopPropagation();
+                  return;
+                }
+                startZoneDrag(e, zone, 'move');
+              }}
+              onDoubleClick={(e) => {
+                if (!editMode) return;
+                e.stopPropagation();
+                onSelectZone(zone.id);
+                setInlineEditId(zone.id);
+                setInlineName(zone.name || '');
+              }}
+              className={`absolute rounded border transition-colors ${
+                editMode ? 'cursor-move' : 'pointer-events-none'
+              } ${
+                selected
+                  ? 'border-sky-400 bg-sky-500/25 z-20'
+                  : editMode
+                    ? 'border-dashed border-sky-500/50 bg-sky-500/10 hover:bg-sky-500/20'
+                    : 'border-sky-400/30 bg-sky-400/10'
+              }`}
+              style={{
+                left: `${zone.x}%`,
+                top: `${zone.y}%`,
+                width: `${zone.width}%`,
+                height: `${zone.height}%`,
+              }}
+            >
+              {isRenaming ? (
+                <input
+                  type="text"
+                  value={inlineName}
+                  autoFocus
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onChange={(e) => setInlineName(e.target.value)}
+                  onBlur={() => commitInlineRename(zone.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') commitInlineRename(zone.id);
+                    if (e.key === 'Escape') setInlineEditId(null);
+                  }}
+                  className="absolute left-1 top-1 z-30 rounded bg-slate-950 border border-sky-400 px-1.5 py-0.5 text-[11px] font-medium text-white shadow-lg focus:outline-none min-w-[140px]"
+                  style={{ transform: `scale(calc(1 / var(--map-zoom)))`, transformOrigin: 'top left' }}
+                />
+              ) : (
+                <span
+                  className="absolute left-1 top-0.5 text-[10px] leading-tight font-semibold text-slate-950 bg-sky-200/90 rounded px-1 py-0.2 shadow-sm max-w-full line-clamp-2 origin-top-left"
+                  style={{ transform: `scale(calc(1 / var(--map-zoom)))` }}
+                  title={editMode ? 'Double-click or use the toolbar above to rename' : zone.name}
+                >
+                  {zone.name}
+                </span>
+              )}
+              {editMode && selected && (
+                <span
+                  onPointerDown={(e) => startZoneDrag(e, zone, 'resize')}
+                  className="absolute -right-1.5 -bottom-1.5 w-3.5 h-3.5 rounded-full bg-sky-400 border-2 border-slate-950 cursor-nwse-resize"
+                  title="Drag corner to resize"
+                />
+              )}
+            </div>
+          );
+        })}
+
+        {/* ticket pins */}
+        {visible.map((issue) => {
+          const auto = getAutoCoordinates(issue, zones);
+          const pos =
+            pinDrag?.id === issue.id
+              ? pinDrag
+              : {
+                  x: issue.mapX ?? auto.x,
+                  y: issue.mapY ?? auto.y,
+                };
+          return (
+            <button
+              key={issue.id}
+              type="button"
+              onPointerDown={(e) => startPinDrag(e, issue, pos)}
+              onClick={() => !editMode && onSelectIssue(issue)}
+              className={`absolute z-10 group ${editMode ? 'cursor-grab' : 'cursor-pointer'}`}
+              style={{
+                left: `${pos.x}%`,
+                top: `${pos.y}%`,
+                transform: 'translate(-50%, -50%) scale(calc(1 / var(--map-zoom)))',
+              }}
+              title={`${issue.id} — ${issue.building}`}
+              aria-label={`Ticket ${issue.id}`}
+            >
+              <span
+                className={`block w-3.5 h-3.5 rounded-full border-2 shadow-lg shadow-slate-950/60 ${
+                  pinColor(issue.status)
+                }`}
+              />
+            </button>
+          );
+        })}
+
+        {/* PPM inspection overlay — blue diamonds */}
+        {ppmPins.map((pin) => (
+          <div
+            key={pin.id}
+            className="absolute z-10 pointer-events-none"
             style={{
-              left: `${pos.x}%`,
-              top: `${pos.y}%`,
+              left: `${pin.x}%`,
+              top: `${pin.y}%`,
               transform: 'translate(-50%, -50%) scale(calc(1 / var(--map-zoom)))',
             }}
-            title={`${issue.id} — ${issue.building}`}
-            aria-label={`Ticket ${issue.id}`}
+            title={`PPM: ${pin.label} (${pin.detail})`}
           >
-            <span
-              className={`block w-3.5 h-3.5 rounded-full border-2 shadow-lg shadow-slate-950/60 ${
-                pinColor(issue.status)
-              }`}
-            />
-          </button>
-        );
-      })}
-      {/* PPM inspection overlay — blue diamonds */}
-      {ppmPins.map((pin) => (
-        <div
-          key={pin.id}
-          className="absolute z-10 pointer-events-none"
-          style={{
-            left: `${pin.x}%`,
-            top: `${pin.y}%`,
-            transform: 'translate(-50%, -50%) scale(calc(1 / var(--map-zoom)))',
-          }}
-          title={`PPM: ${pin.label} (${pin.detail})`}
-        >
-          <span className="block w-3 h-3 bg-sky-400 rotate-45 rounded-[2px] border border-sky-100 shadow-lg shadow-slate-950/60" />
-        </div>
-      ))}
+            <span className="block w-3 h-3 bg-sky-400 rotate-45 rounded-[2px] border border-sky-100 shadow-lg shadow-slate-950/60" />
+          </div>
+        ))}
 
-      {/* Event setup task overlay — purple squares */}
-      {overlayPins.map((pin) => (
-        <div
-          key={pin.id}
-          className="absolute z-10 pointer-events-none"
-          style={{
-            left: `${pin.x}%`,
-            top: `${pin.y}%`,
-            transform: 'translate(-50%, -50%) scale(calc(1 / var(--map-zoom)))',
-          }}
-          title={`Event setup: ${pin.label} (${pin.detail})`}
-        >
-          <span className="block w-3 h-3 bg-violet-400 rounded-[2px] border border-violet-100 shadow-lg shadow-slate-950/60" />
-        </div>
-      ))}
+        {/* Event setup task overlay — purple squares */}
+        {overlayPins.map((pin) => (
+          <div
+            key={pin.id}
+            className="absolute z-10 pointer-events-none"
+            style={{
+              left: `${pin.x}%`,
+              top: `${pin.y}%`,
+              transform: 'translate(-50%, -50%) scale(calc(1 / var(--map-zoom)))',
+            }}
+            title={`Event setup: ${pin.label} (${pin.detail})`}
+          >
+            <span className="block w-3 h-3 bg-violet-400 rounded-[2px] border border-violet-100 shadow-lg shadow-slate-950/60" />
+          </div>
+        ))}
       </div>
+
+      {/* Zoom controls */}
       <div
         className="absolute right-3 bottom-3 z-30 flex flex-col rounded-xl border border-slate-700 bg-slate-900/90 backdrop-blur shadow-lg overflow-hidden"
         onPointerDown={(e) => e.stopPropagation()}
