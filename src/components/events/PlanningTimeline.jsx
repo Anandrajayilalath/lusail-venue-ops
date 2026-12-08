@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, Trash2, Link2, ShoppingCart } from 'lucide-react';
+import { Plus, Trash2, Link2, ShoppingCart, Columns } from 'lucide-react';
 import { Modal, Field, Input, Select, Textarea, Button, Badge, EmptyState } from '@/components/ui/Primitives';
 import { useApp } from '@/context/AppContext';
 import {
@@ -254,6 +254,7 @@ export function PlanningTimeline({
 }) {
   const [modal, setModal] = useState(null);
   const [prTask, setPrTask] = useState(null);
+  const [compactCols, setCompactCols] = useState(true);
 
   const allEvents = useMemo(() => {
     const set = new Set(EVENT_NAMES);
@@ -323,13 +324,16 @@ export function PlanningTimeline({
     return counts;
   }, [timelineDays, filtered]);
 
+  // Frozen column offsets for desktop (md+) so left columns stay compact and give maximum space to the calendar
+  const leftColSpan = compactCols ? (readOnly ? 6 : 7) : (readOnly ? 10 : 11);
+
   return (
     <div className="space-y-3">
       {/* Top Excel-style Dashboard Strip: Filters + Event Status Summary + Legend */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
         {/* Left: Filters & Add Task */}
         <div className="xl:col-span-5 rounded-xl border border-slate-800 bg-slate-900/70 p-3 flex flex-col justify-between gap-2.5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">
               1. Timeline Period &amp; Filters ({filtered.length}/{tasks.length})
             </span>
@@ -461,7 +465,7 @@ export function PlanningTimeline({
         </div>
       </div>
 
-      {/* Unified Excel Master Schedule + Frozen Left Columns & Sliding Right Calendar Timeline */}
+      {/* Unified Excel Master Schedule + Responsive Calendar Timeline */}
       {filtered.length === 0 ? (
         <EmptyState
           icon={Link2}
@@ -476,217 +480,267 @@ export function PlanningTimeline({
           }
         />
       ) : (
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 overflow-x-auto shadow-xl">
-          <table className="w-full text-xs border-collapse min-w-max">
-            <thead>
-              {/* Row 1: Group Banner + Daily Active Task Counter (Excel Row 10) */}
-              <tr className="bg-slate-900 text-slate-300 border-b border-slate-800">
-                <th
-                  colSpan={readOnly ? 10 : 11}
-                  className="sticky left-0 z-30 bg-slate-900 px-3 py-1.5 text-left text-[11px] font-bold uppercase tracking-wider text-sky-300 border-r-2 border-slate-700 shadow-[4px_0_12px_rgba(2,6,23,0.85)]"
-                >
-                  Master Schedule &amp; Daily Timeline Matrix
-                </th>
-                {timelineDays.map((day) => (
-                  <th
-                    key={`cnt-${day}`}
-                    className="px-1 py-1 text-center font-mono text-[10px] font-semibold text-slate-300 bg-slate-900/80 border-l border-slate-800/80 min-w-[56px]"
-                    title={`${dailyCounts[day]} active task(s) on ${fmtShortDayMonth(day)}`}
-                  >
-                    {dailyCounts[day]}
-                  </th>
-                ))}
-              </tr>
+        <div className="space-y-1.5">
+          {/* Matrix Header Controls (Compact/Full toggle + mobile swipe hint) */}
+          <div className="flex items-center justify-between gap-2 flex-wrap px-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
+              Master Schedule &amp; Daily Timeline Matrix
+            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-slate-400 md:hidden">
+                Swipe left/right to view calendar dates →
+              </span>
+              <button
+                type="button"
+                onClick={() => setCompactCols((c) => !c)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/90 px-2.5 py-1 text-[11px] font-medium text-sky-300 hover:bg-slate-800 transition"
+                title="Toggle extra columns to give even more screen space to the daily calendar"
+              >
+                <Columns size={12} />
+                {compactCols ? 'Show All Columns' : 'Expand Calendar Space'}
+              </button>
+            </div>
+          </div>
 
-              {/* Row 2: Column Headers (Frozen Left Master Schedule Columns + Sliding Date Headers) */}
-              <tr className="bg-slate-900/95 text-slate-300 border-b border-slate-700">
-                <th className="sticky left-0 z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[78px] min-w-[78px] max-w-[78px]">
-                  Task ID
-                </th>
-                <th className="sticky left-[78px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[88px] min-w-[88px] max-w-[88px]">
-                  Event
-                </th>
-                <th className="sticky left-[166px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[220px] min-w-[220px] max-w-[220px]">
-                  Task / Activity
-                </th>
-                <th className="sticky left-[386px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[140px] min-w-[140px] max-w-[140px]">
-                  Location
-                </th>
-                <th className="sticky left-[526px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[96px] min-w-[96px] max-w-[96px]">
-                  Scope
-                </th>
-                <th className="sticky left-[622px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[84px] min-w-[84px] max-w-[84px]">
-                  Priority
-                </th>
-                <th className="sticky left-[706px] z-30 bg-slate-900 px-2 py-2 text-center font-semibold w-[60px] min-w-[60px] max-w-[60px]">
-                  Lead
-                </th>
-                <th className="sticky left-[766px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[100px] min-w-[100px] max-w-[100px]">
-                  Prep Start
-                </th>
-                <th className="sticky left-[866px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[100px] min-w-[100px] max-w-[100px]">
-                  Event Date
-                </th>
-                <th
-                  className={`sticky left-[966px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[105px] min-w-[105px] max-w-[105px] ${
-                    readOnly ? 'border-r-2 border-slate-700 shadow-[4px_0_12px_rgba(2,6,23,0.85)]' : ''
-                  }`}
-                >
-                  Status
-                </th>
-                {!readOnly && (
-                  <th className="sticky left-[1071px] z-30 bg-slate-900 px-2.5 py-2 text-left font-semibold w-[96px] min-w-[96px] max-w-[96px] border-r-2 border-slate-700 shadow-[4px_0_12px_rgba(2,6,23,0.85)]">
-                    Actions
+          <div className="w-full rounded-xl border border-slate-800 bg-slate-950/60 overflow-x-auto shadow-xl">
+            <table className="w-full text-xs border-collapse min-w-max">
+              <thead>
+                {/* Row 1: Group Banner + Daily Active Task Counter */}
+                <tr className="bg-slate-900 text-slate-300 border-b border-slate-800">
+                  <th
+                    colSpan={leftColSpan}
+                    className="md:sticky md:left-0 z-30 bg-slate-900 px-2.5 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-400 border-r-2 border-slate-700"
+                  >
+                    Task Details ({compactCols ? 'Compact' : 'Full'})
                   </th>
-                )}
-                {timelineDays.map((day) => {
-                  const d = new Date(`${day}T00:00:00`);
-                  const isWeekend = d.getDay() === 5 || d.getDay() === 6;
-                  return (
+                  {timelineDays.map((day) => (
                     <th
-                      key={day}
-                      className={`px-1 py-2 text-center font-semibold text-[10px] border-l border-slate-800 min-w-[56px] whitespace-nowrap ${
-                        isWeekend ? 'bg-slate-800/90 text-amber-200/80' : 'bg-slate-900 text-slate-300'
-                      }`}
+                      key={`cnt-${day}`}
+                      className="px-1 py-1 text-center font-mono text-[10px] font-semibold text-slate-300 bg-slate-900/80 border-l border-slate-800/80 min-w-[52px]"
+                      title={`${dailyCounts[day]} active task(s) on ${fmtShortDayMonth(day)}`}
                     >
-                      {fmtShortDayMonth(day)}
+                      {dailyCounts[day]}
                     </th>
+                  ))}
+                </tr>
+
+                {/* Row 2: Column Headers (Sticky only on md+ desktop so mobile scrolls smoothly across calendar) */}
+                <tr className="bg-slate-900/95 text-slate-300 border-b border-slate-700">
+                  <th className="md:sticky md:left-0 z-30 bg-slate-900 px-2 py-2 text-left font-semibold w-[64px] min-w-[64px] max-w-[64px]">
+                    ID
+                  </th>
+                  <th className="md:sticky md:left-[64px] z-30 bg-slate-900 px-2 py-2 text-left font-semibold w-[72px] min-w-[72px] max-w-[72px]">
+                    Event
+                  </th>
+                  <th className="md:sticky md:left-[136px] z-30 bg-slate-900 px-2 py-2 text-left font-semibold w-[135px] min-w-[135px] max-w-[135px]">
+                    Task / Activity
+                  </th>
+                  <th className="md:sticky md:left-[271px] z-30 bg-slate-900 px-2 py-2 text-left font-semibold w-[110px] min-w-[110px] max-w-[110px]">
+                    Location
+                  </th>
+                  {!compactCols && (
+                    <>
+                      <th className="md:sticky md:left-[381px] z-30 bg-slate-900 px-2 py-2 text-left font-semibold w-[82px] min-w-[82px] max-w-[82px]">
+                        Scope
+                      </th>
+                      <th className="md:sticky md:left-[463px] z-30 bg-slate-900 px-2 py-2 text-left font-semibold w-[74px] min-w-[74px] max-w-[74px]">
+                        Priority
+                      </th>
+                      <th className="md:sticky md:left-[537px] z-30 bg-slate-900 px-1.5 py-2 text-center font-semibold w-[46px] min-w-[46px] max-w-[46px]">
+                        Lead
+                      </th>
+                      <th className="md:sticky md:left-[583px] z-30 bg-slate-900 px-2 py-2 text-left font-semibold w-[88px] min-w-[88px] max-w-[88px]">
+                        Prep Start
+                      </th>
+                    </>
+                  )}
+                  <th
+                    className={`${
+                      compactCols ? 'md:sticky md:left-[381px]' : 'md:sticky md:left-[671px]'
+                    } z-30 bg-slate-900 px-2 py-2 text-left font-semibold w-[88px] min-w-[88px] max-w-[88px]`}
+                  >
+                    Event Date
+                  </th>
+                  <th
+                    className={`${
+                      compactCols ? 'md:sticky md:left-[469px]' : 'md:sticky md:left-[759px]'
+                    } z-30 bg-slate-900 px-2 py-2 text-left font-semibold w-[84px] min-w-[84px] max-w-[84px] ${
+                      readOnly ? 'border-r-2 border-slate-700 md:shadow-[4px_0_12px_rgba(2,6,23,0.85)]' : ''
+                    }`}
+                  >
+                    Status
+                  </th>
+                  {!readOnly && (
+                    <th
+                      className={`${
+                        compactCols ? 'md:sticky md:left-[553px]' : 'md:sticky md:left-[843px]'
+                      } z-30 bg-slate-900 px-2 py-2 text-left font-semibold w-[74px] min-w-[74px] max-w-[74px] border-r-2 border-slate-700 md:shadow-[4px_0_12px_rgba(2,6,23,0.85)]`}
+                    >
+                      Actions
+                    </th>
+                  )}
+                  {timelineDays.map((day) => {
+                    const d = new Date(`${day}T00:00:00`);
+                    const isWeekend = d.getDay() === 5 || d.getDay() === 6;
+                    return (
+                      <th
+                        key={day}
+                        className={`px-1 py-2 text-center font-semibold text-[10px] border-l border-slate-800 min-w-[52px] whitespace-nowrap ${
+                          isWeekend ? 'bg-slate-800/90 text-amber-200/80' : 'bg-slate-900 text-slate-300'
+                        }`}
+                      >
+                        {fmtShortDayMonth(day)}
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-slate-800/80">
+                {filtered.map((t) => {
+                  const linkedPr = procurementRequests.find((p) => p.taskId === t.id);
+                  return (
+                    <tr key={t.id} className="group hover:bg-slate-900/70">
+                      <td className="md:sticky md:left-0 z-20 bg-slate-950 group-hover:bg-slate-900 px-2 py-1.5 font-mono text-[11px] text-sky-300 whitespace-nowrap w-[64px] min-w-[64px] max-w-[64px]">
+                        {t.ref}
+                      </td>
+                      <td className="md:sticky md:left-[64px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2 py-1.5 whitespace-nowrap w-[72px] min-w-[72px] max-w-[72px]">
+                        <Badge className={eventPillClasses(t.event)}>{t.event}</Badge>
+                      </td>
+                      <td
+                        className="md:sticky md:left-[136px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2 py-1.5 text-slate-200 w-[135px] min-w-[135px] max-w-[135px] truncate"
+                        title={`${t.description}${t.assignedTech ? ` · Tech: ${t.assignedTech}` : ''}`}
+                      >
+                        {t.description}
+                        {linkedPr && (
+                          <span className="ml-1 inline-flex items-center text-[10px] text-emerald-300">
+                            <Link2 size={10} /> {linkedPr.prNumber}
+                          </span>
+                        )}
+                      </td>
+                      <td
+                        className="md:sticky md:left-[271px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2 py-1.5 text-slate-400 w-[110px] min-w-[110px] max-w-[110px] truncate"
+                        title={[t.building, t.location, t.unitNumber].filter(Boolean).join(' · ')}
+                      >
+                        {[t.building, t.location, t.unitNumber].filter(Boolean).join(' · ') || '—'}
+                      </td>
+                      {!compactCols && (
+                        <>
+                          <td className="md:sticky md:left-[381px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2 py-1.5 text-slate-300 whitespace-nowrap w-[82px] min-w-[82px] max-w-[82px] truncate">
+                            {t.scope}
+                          </td>
+                          <td className="md:sticky md:left-[463px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2 py-1.5 whitespace-nowrap w-[74px] min-w-[74px] max-w-[74px]">
+                            <Badge
+                              className={
+                                t.priority === 'Critical'
+                                  ? 'bg-red-500/15 text-red-300 border-red-500/40'
+                                  : t.priority === 'High'
+                                    ? 'bg-orange-500/15 text-orange-300 border-orange-500/40'
+                                    : t.priority === 'Medium'
+                                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                                      : 'bg-sky-500/15 text-sky-300 border-sky-500/40'
+                              }
+                            >
+                              {t.priority}
+                            </Badge>
+                          </td>
+                          <td className="md:sticky md:left-[537px] z-20 bg-slate-950 group-hover:bg-slate-900 px-1.5 py-1.5 text-center text-slate-300 whitespace-nowrap w-[46px] min-w-[46px] max-w-[46px]">
+                            {t.leadDays}d
+                          </td>
+                          <td className="md:sticky md:left-[583px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2 py-1.5 text-slate-300 whitespace-nowrap w-[88px] min-w-[88px] max-w-[88px]">
+                            {fmtDate(t.prepStartDate)}
+                          </td>
+                        </>
+                      )}
+                      <td
+                        className={`${
+                          compactCols ? 'md:sticky md:left-[381px]' : 'md:sticky md:left-[671px]'
+                        } z-20 bg-slate-950 group-hover:bg-slate-900 px-2 py-1.5 text-slate-300 whitespace-nowrap w-[88px] min-w-[88px] max-w-[88px]`}
+                      >
+                        {fmtDate(t.eventDate)}
+                      </td>
+                      <td
+                        className={`${
+                          compactCols ? 'md:sticky md:left-[469px]' : 'md:sticky md:left-[759px]'
+                        } z-20 bg-slate-950 group-hover:bg-slate-900 px-2 py-1.5 whitespace-nowrap w-[84px] min-w-[84px] max-w-[84px] ${
+                          readOnly ? 'border-r-2 border-slate-700 md:shadow-[4px_0_12px_rgba(2,6,23,0.85)]' : ''
+                        }`}
+                      >
+                        <Badge className={taskStatusClasses(t.status)}>{t.status}</Badge>
+                      </td>
+                      {!readOnly && (
+                        <td
+                          className={`${
+                            compactCols ? 'md:sticky md:left-[553px]' : 'md:sticky md:left-[843px]'
+                          } z-20 bg-slate-950 group-hover:bg-slate-900 px-1.5 py-1.5 whitespace-nowrap w-[74px] min-w-[74px] max-w-[74px] border-r-2 border-slate-700 md:shadow-[4px_0_12px_rgba(2,6,23,0.85)]`}
+                        >
+                          <div className="flex items-center gap-0.5">
+                            <button
+                              onClick={() => setModal(t)}
+                              className="px-1.5 py-0.5 rounded text-[11px] text-slate-300 hover:text-sky-300 hover:bg-sky-500/10"
+                            >
+                              Edit
+                            </button>
+                            {t.status === 'Procurement' && !linkedPr && onLinkProcurement && (
+                              <button
+                                onClick={() => setPrTask(t)}
+                                className="px-1 py-0.5 rounded text-[11px] text-emerald-400 hover:bg-emerald-500/10 inline-flex items-center gap-0.5"
+                                title="Link Procurement Request"
+                              >
+                                <ShoppingCart size={10} /> PR
+                              </button>
+                            )}
+                            <button
+                              onClick={() => {
+                                if (confirm(`Delete ${t.ref}?`)) onDeleteTask(t.id);
+                              }}
+                              className="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-rose-500/10"
+                              title="Delete"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                        </td>
+                      )}
+
+                      {/* Sliding Daily Timeline Columns */}
+                      {timelineDays.map((day) => {
+                        const isEventDay = day === t.eventDate;
+                        const isSetup = Boolean(t.prepStartDate) && t.prepStartDate <= day && day < t.eventDate;
+                        const done = t.status === 'Close';
+                        return (
+                          <td
+                            key={day}
+                            className="relative z-10 px-1 py-1.5 text-center border-l border-slate-800/70 min-w-[52px]"
+                          >
+                            {isEventDay ? (
+                              <span
+                                className="inline-block w-full rounded bg-sky-500 text-white text-[9px] font-bold px-1 py-0.5 truncate shadow-sm"
+                                title={`${t.event} — Event Day (${fmtShortDayMonth(day)})`}
+                              >
+                                {t.event}
+                              </span>
+                            ) : isSetup ? (
+                              <span
+                                className={`inline-block w-full rounded text-[9px] font-bold px-1 py-0.5 truncate ${
+                                  done
+                                    ? 'bg-emerald-500/30 text-emerald-200 border border-emerald-500/40'
+                                    : 'bg-amber-400 text-slate-950'
+                                }`}
+                                title={`${t.event} — Prep / Setup (${fmtShortDayMonth(day)})`}
+                              >
+                                {t.event}
+                              </span>
+                            ) : null}
+                          </td>
+                        );
+                      })}
+                    </tr>
                   );
                 })}
-              </tr>
-            </thead>
-
-            <tbody className="divide-y divide-slate-800/80">
-              {filtered.map((t) => {
-                const linkedPr = procurementRequests.find((p) => p.taskId === t.id);
-                return (
-                  <tr key={t.id} className="group hover:bg-slate-900/70">
-                    {/* Frozen Master Schedule Columns on the Left (Opaque bg-slate-950 so timeline slides cleanly underneath) */}
-                    <td className="sticky left-0 z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 font-mono text-sky-300 whitespace-nowrap w-[78px] min-w-[78px] max-w-[78px]">
-                      {t.ref}
-                    </td>
-                    <td className="sticky left-[78px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 whitespace-nowrap w-[88px] min-w-[88px] max-w-[88px]">
-                      <Badge className={eventPillClasses(t.event)}>{t.event}</Badge>
-                    </td>
-                    <td
-                      className="sticky left-[166px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 text-slate-200 w-[220px] min-w-[220px] max-w-[220px] truncate"
-                      title={`${t.description}${t.assignedTech ? ` · Tech: ${t.assignedTech}` : ''}`}
-                    >
-                      {t.description}
-                      {linkedPr && (
-                        <span className="ml-1 inline-flex items-center text-[10px] text-emerald-300">
-                          <Link2 size={10} /> {linkedPr.prNumber}
-                        </span>
-                      )}
-                    </td>
-                    <td
-                      className="sticky left-[386px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 text-slate-400 w-[140px] min-w-[140px] max-w-[140px] truncate"
-                      title={[t.building, t.location, t.unitNumber].filter(Boolean).join(' · ')}
-                    >
-                      {[t.building, t.location, t.unitNumber].filter(Boolean).join(' · ') || '—'}
-                    </td>
-                    <td className="sticky left-[526px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 text-slate-300 whitespace-nowrap w-[96px] min-w-[96px] max-w-[96px] truncate">
-                      {t.scope}
-                    </td>
-                    <td className="sticky left-[622px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 whitespace-nowrap w-[84px] min-w-[84px] max-w-[84px]">
-                      <Badge
-                        className={
-                          t.priority === 'Critical'
-                            ? 'bg-red-500/15 text-red-300 border-red-500/40'
-                            : t.priority === 'High'
-                              ? 'bg-orange-500/15 text-orange-300 border-orange-500/40'
-                              : t.priority === 'Medium'
-                                ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                                : 'bg-sky-500/15 text-sky-300 border-sky-500/40'
-                        }
-                      >
-                        {t.priority}
-                      </Badge>
-                    </td>
-                    <td className="sticky left-[706px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2 py-2 text-center text-slate-300 whitespace-nowrap w-[60px] min-w-[60px] max-w-[60px]">
-                      {t.leadDays}d
-                    </td>
-                    <td className="sticky left-[766px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 text-slate-300 whitespace-nowrap w-[100px] min-w-[100px] max-w-[100px]">
-                      {fmtDate(t.prepStartDate)}
-                    </td>
-                    <td className="sticky left-[866px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 text-slate-300 whitespace-nowrap w-[100px] min-w-[100px] max-w-[100px]">
-                      {fmtDate(t.eventDate)}
-                    </td>
-                    <td
-                      className={`sticky left-[966px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2.5 py-2 whitespace-nowrap w-[105px] min-w-[105px] max-w-[105px] ${
-                        readOnly ? 'border-r-2 border-slate-700 shadow-[4px_0_12px_rgba(2,6,23,0.85)]' : ''
-                      }`}
-                    >
-                      <Badge className={taskStatusClasses(t.status)}>{t.status}</Badge>
-                    </td>
-                    {!readOnly && (
-                      <td className="sticky left-[1071px] z-20 bg-slate-950 group-hover:bg-slate-900 px-2 py-2 whitespace-nowrap w-[96px] min-w-[96px] max-w-[96px] border-r-2 border-slate-700 shadow-[4px_0_12px_rgba(2,6,23,0.85)]">
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => setModal(t)}
-                            className="px-1.5 py-0.5 rounded text-[11px] text-slate-300 hover:text-sky-300 hover:bg-sky-500/10"
-                          >
-                            Edit
-                          </button>
-                          {t.status === 'Procurement' && !linkedPr && onLinkProcurement && (
-                            <button
-                              onClick={() => setPrTask(t)}
-                              className="px-1.5 py-0.5 rounded text-[11px] text-emerald-400 hover:bg-emerald-500/10 inline-flex items-center gap-0.5"
-                              title="Link Procurement Request"
-                            >
-                              <ShoppingCart size={10} /> PR
-                            </button>
-                          )}
-                          <button
-                            onClick={() => {
-                              if (confirm(`Delete ${t.ref}?`)) onDeleteTask(t.id);
-                            }}
-                            className="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-rose-500/10"
-                            title="Delete"
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        </div>
-                      </td>
-                    )}
-
-                    {/* Sliding Daily Timeline Columns (z-10, slides cleanly under the z-20 frozen master schedule) */}
-                    {timelineDays.map((day) => {
-                      const isEventDay = day === t.eventDate;
-                      const isSetup = Boolean(t.prepStartDate) && t.prepStartDate <= day && day < t.eventDate;
-                      const done = t.status === 'Close';
-                      return (
-                        <td
-                          key={day}
-                          className="relative z-10 px-1 py-1.5 text-center border-l border-slate-800/70 min-w-[56px]"
-                        >
-                          {isEventDay ? (
-                            <span
-                              className="inline-block w-full rounded bg-sky-500 text-white text-[9px] font-bold px-1 py-0.5 truncate shadow-sm"
-                              title={`${t.event} — Event Day (${fmtShortDayMonth(day)})`}
-                            >
-                              {t.event}
-                            </span>
-                          ) : isSetup ? (
-                            <span
-                              className={`inline-block w-full rounded text-[9px] font-bold px-1 py-0.5 truncate ${
-                                done
-                                  ? 'bg-emerald-500/30 text-emerald-200 border border-emerald-500/40'
-                                  : 'bg-amber-400 text-slate-950'
-                              }`}
-                              title={`${t.event} — Prep / Setup (${fmtShortDayMonth(day)})`}
-                            >
-                              {t.event}
-                            </span>
-                          ) : null}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
