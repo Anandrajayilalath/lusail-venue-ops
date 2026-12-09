@@ -90,7 +90,7 @@ export function VenueLayout({ onGoToIssues }) {
 
   const toggleLayers = (next) => {
     setLayers(next);
-    if (next.ppm || next.eventTasks) ensureLayers();
+    if (next.ppm || next.eventTasks) ensureLayers(); 
   };
 
   const startEditing = () => {
