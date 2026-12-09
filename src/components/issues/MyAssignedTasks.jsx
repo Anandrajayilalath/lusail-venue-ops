@@ -75,7 +75,7 @@ export function MyAssignedTasks() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <div className="flex flex-col gap-3">
           {active.items.map((issue) => (
             <TicketCard key={issue.id} issue={issue} onResolve={() => {}} />
           ))}
