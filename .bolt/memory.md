@@ -3,45 +3,47 @@
 ## Product intent & audience
 
 - Venue operations and facility management web app for Lusail International Circuit (motorsport venue).
-- Mobile-friendly, internal-staff-only (`private_mode: true`) web app for Head/Supervisors/Technicians; guest view-only option still exists.
-- Core features: role-based access with corporate SSO/PIN login, 4-stage ticket management, staff roster, inventory tracker, event/PPM calendars, email/push notifications.
-- Interactive venue map with zones and ticket pins.
+- Mobile-friendly, internal-staff-only web app for Head/Supervisors/Technicians; guest view-only option still exists.
+- Core features: role-based access (SSO/PIN login), 4-stage ticket management, staff roster, inventory with monthly reporting, event/PPM calendars, notifications, interactive venue map, structured comms request log, staff custody/handover of assets.
 
 ## Brand personality & voice
 
-- Professional, operational, efficiency-focused.
-- Clarity and quick action over marketing tone; tailored for on-site staff.
+- Professional, operational, efficiency-focused; clarity and quick action over marketing tone for on-site staff.
 
 ## Visual design & UX direction
 
-- Mobile-first responsive layout using Tailwind CSS; lucide-react icons (no brand icons — Microsoft SSO uses inline SVG); `@/` import alias.
-- Home dashboard (Head/Supervisors): status summary cards (Total Issues, Pending / Not Closed, Ongoing, Completed / Closed); team breakdown via filters (Owner Team, Resolved By Team: FRT, MFMS / ASFM, Other Teams), not cards.
-- Technicians get a focused "My Tasks" home: tabs Assigned / Pending Verification / Completed, + Register New Issue button; Settings hidden from them.
-- Every ticket card shows a 4-stage visual stepper (Open → In Progress → Pending Verification → Verified & Closed) plus Task Category badge (CM / General Requirement / Event Delivery).
-- Shared calendar component: monthly grid with List View | Calendar View toggle on both Event Timelines and PPM & Inspections.
-- Notification bell in top bar (PWA service worker + manifest).
-- Interactive Lusail map canvas: zoom buttons bottom-right (full view to 4x, auto-disable at limits), reset view, drag-to-pan with grab cursor, edge-constrained, smooth CSS transitions; pins/zones interactive while zoomed; edit mode allows dragging areas and pins.
-- Duplicate/repeat warnings use prominent banner patterns: red blocker banner for active duplicates, amber advisory banner for repeat-fault detection; ticket cards carry repeat-fault badges with ticket IDs and root causes on hover.
+- Tailwind CSS, lucide-react icons (no brand icons — SSO uses inline SVG); `@/` alias.
+- Home dashboard (Head/Supervisors): status summary cards; team breakdown via filters (Owner Team, Resolved By Team: FRT, MFMS / ASFM, Other Teams).
+- Technicians get focused "My Tasks" home (Assigned / Pending Verification / Completed tabs) plus a sub-tab "My Assigned Items"; Settings hidden from them.
+- Ticket cards: 4-stage stepper (Open → In Progress → Pending Verification → Verified & Closed) + Task Category badge (CM / General Requirement / Event Delivery).
+- **Issues board desktop view toggle (Row View default on lg: / Gallery View 2-col grid)** beside + Register Issue; mobile always stacked cards. Row view: left = ID + badges + inline status + title/location/trade metadata; middle-right = assign dropdown + action buttons; far-right = ISSUE/CLOSED photo thumbnails (+ Closed placeholder when open).
+- Shared calendar component with List/Calendar toggle on Event Timelines and PPM & Inspections.
+- Notification bell in top bar (PWA service worker + manifest); @Tagged Updates banner atop MyAssignedTasks.
+- Interactive Lusail map canvas: zoom (to 4x), reset, drag-pan, edge-constrained, edit mode for areas/pins.
+- Duplicate/repeat warnings: red blocker banner (active duplicates), amber advisory (repeat faults); repeat-fault badges with ticket IDs and root causes on hover.
+- CommunicationLog is now a full-width, mobile-scrollable (overflow-x-auto) Operations Request & Action Log table with top KPI counters (Total, Open/Pending, In Progress, Resolved) and Log Request / Refresh / Export CSV — no chat sidebar.
+- InventoryTab: Store Category pills + search, Month picker (`<input type="month">` + All Months) and Status filter (Low Stock · Alert OHD / In Stock / Out of Stock (0)); Summary View vs Monthly 1–31 Daily Sheet toggle with green-highlighted consumption days; delete (Trash2) buttons on all log rows with confirmation.
 
 ## Decisions, constraints & rationale
 
-- **Auth data lives in `staff_accounts` table** (no `app_users` table exists in DB); login accepts @lcsc.qa and @circuitlosail.com (case-insensitive). "Sign in with Microsoft (Corporate SSO)" wired to `/.auth/login/aad`; email + PIN form; "Forgot Password / PIN?" directs staff to Supervisors/Head or M365 SSO.
-- Roles allow **Head, Admin, Supervisor, Technician**; emails require case-insensitive upsert handling.
-- Full roster seeded in `staff_accounts` (15 accounts, all active, PIN 1234): OP.helpdesk@lcsc.qa (Head); Rashid Manzur (Head); Supervisors Anand Amirtharaj, Haseeb Ali, Mohamed Sinada, Nagur Shaik, M. Bilal; Technicians Abid, Hifsu, Jagan, Sajeeva, Niraj, Sukhwinder, Osama, Sabu.
-- Workflow: technician "Submit Work Done" (photo/notes) → Pending Verification; only Supervisors/Head see "Verify & Close" or "Reassign / Add Follow-up Work"; all steps/reassignments logged in per-ticket `work_history`.
-- Inventory (`inventory_items`, `inventory_logs`): every Consume/Return/Stock In/Edit writes to `inventory_logs` and updates state immediately; localStorage mirror as fallback. `inventory_items` extended with `report_date`, `site`, `opening_qty`, `received_qty`, `consumed_qty`, `closing_amount_qar`. Low stock flags "Low Stock — Purchase Required" and emails r.manzur@lcsc.qa, OP.helpdesk@lcsc.qa, operations@circuitlosail.com.
-- **Supabase Realtime enabled** on `inventory_logs` + `inventory_items` (publication `supabase_realtime`, open RLS policies); app subscribes live with a 15-second background sync fallback — all inventory screens update without manual refresh.
-- Settings "Enable Automatic Emails" master switch with editable distribution list; mailto: fallback.
-- PPM Schedule Inspection modal (`PpmRoadmap.jsx`) uses `<Select>` dropdowns fed from `useApp()`: `lists.buildings/floors/locations/scopes/owners` + active `staffAccounts` (technicians), each with "Other" custom-text fallback; Location No., Room, Item, Focus stay free-text.
-- Duplicate-issue detection: matches on Building+Location+Unit (or item/description) against Open / In Progress / Pending Verification tickets; registration is **blocked** until explicit "Register as Separate Issue" confirmation.
-- Repeat-fault detector (shared module): scans closed/resolved tickets to classify Repeat Item Fault (same item) vs Repeat Area/Scope Fault (multiple items, same location); shows count + previous root causes in RegisterIssueModal and as a TicketCard badge.
-- Tech stack constrained to vite-react + Tailwind + lucide-react; no extra UI/theme packages unless requested. Build and typecheck must pass after changes.
+- **Auth lives in `staff_accounts`** (no `app_users`); login accepts @lcsc.qa and @circuitlosail.com (case-insensitive); Microsoft SSO → `/.auth/login/aad`; email + PIN form. Roles: Head, Admin, Supervisor, Technician.
+- Roster seeded (15 active accounts, PIN 1234): OP.helpdesk@lcsc.qa + Rashid Manzur (Head); Supervisors Anand Amirtharaj, Haseeb Ali, Mohamed Sinada, Nagur Shaik, M. Bilal; Technicians Abid, Hifsu, Jagan, Sajeeva, Niraj, Sukhwinder, Osama, Sabu.
+- Workflow: "Submit Work Done" (photo/notes) → Pending Verification; only Supervisors/Head verify/close or reassign; all steps logged in `work_history`.
+- **Duplicate detection fixed**: active-duplicate warning requires building match (case-insensitive) + location (or customLocation for "Other") + unitNumber (when entered); same item in different buildings never flags. Repeat-fault history scoped to same building+location (or building+itemName).
+- Inventory (`inventory_items`, `inventory_logs`): every Consume/Return/Stock In/Edit/Delete writes logs with live Supabase Realtime (publication `supabase_realtime`, open RLS) + 15s sync fallback; `refreshInventory` reference bug fixed. Log deletion reconciles currentQty (restore consumed units / deduct stock-in additions). Month-specific stats (QTY Received, Consumption, TBC in ERP, Remaining Stock) computed from `inventory_logs` by date; CSV exports summary + daily breakdown.
+- `inventory_items` includes `report_date`, `site`, `opening_qty`, `received_qty`, `consumed_qty`, `closing_amount_qar`. Low-stock flags email r.manzur@lcsc.qa, OP.helpdesk@lcsc.qa, operations@circuitlosail.com.
+- Settings has "Enable Automatic Emails" master switch with editable distribution list; mailto: fallback.
+- PPM modal uses `<Select>` dropdowns from `useApp()` (`lists.buildings/floors/locations/scopes/owners` + staffAccounts) with "Other" fallback; Location No., Room, Item, Focus stay free-text.
+- **`staff_custody_items`** (asset_code, item_name, category [Tool / Radio-Comms / Vehicle-Buggy / Key-Access / PPE-Equipment], serial_no, current_holder, issued_by, given_date, pending_transfer_to, condition_notes, status [In Custody / Pending Transfer / Returned to Store]) and **`staff_custody_logs`** (from_staff, to_staff, dates, action_type) — open RLS, Realtime enabled.
+- Custody flow: technicians see held items (Given Date, Condition), Transfer to Staff modal (recipient dropdown + condition note + push notification), Accept Handover for incoming transfers, Return to Store; InventoryTab has Assigned Tools & Vehicles sub-tab for issue + custody log export.
+- Tech stack: vite-react + Tailwind + lucide-react only; build and typecheck must pass after changes.
 
 ## Open questions & assumptions
 
-- Email delivery is currently mailto drafts / logged payloads; no mail provider connected yet (Supabase edge function is a candidate).
-- Azure SSO path (`/.auth/login/aad`) assumed provided by hosting; actual Azure app registration not confirmed.
-- Admin role exists in DB but its capabilities are undefined; broader permission matrix loosely defined.
-- Master list contents and full inventory item catalog not yet supplied.
-- Team naming (FRT, MFMS / ASFM, Other Teams) may need validation.
+- Email delivery is mailto/logged payloads; no mail provider connected (Supabase edge function candidate).
+- Azure SSO path assumed provided by hosting; app registration unconfirmed.
+- Admin role capabilities undefined; permission matrix loosely defined.
+- Master list contents and full inventory catalog not yet supplied.
+- Team naming (FRT, MFMS / ASFM) may need validation.
 - Map zone definitions and edit-mode permissions per role may need clarification.
+- Push notifications for custody transfers/@tagging assumed working via existing pushNotification pipeline; untested in-app.
