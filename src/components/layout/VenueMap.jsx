@@ -39,6 +39,7 @@ export function VenueMap({
   zones,
   filters,
   editMode,
+  showLabels = true,
   selectedZoneId,
   onSelectZone,
   onZoneGeometry,
@@ -256,7 +257,6 @@ export function VenueMap({
           ['--map-zoom']: zoom,
         }}
       >
-        {/* background: uploaded key plan or decorative fallback */}
         {layout.url ? (
           <img
             src={layout.url}
@@ -290,9 +290,7 @@ export function VenueMap({
             </svg>
           </>
         )}
-
-        {/* zones */}
-        {zones.map((zone) => {
+ {zones.map((zone) => {
           const selected = editMode && selectedZoneId === zone.id;
           const isRenaming = editMode && inlineEditId === zone.id;
           return (
@@ -345,7 +343,13 @@ export function VenueMap({
                 />
               ) : (
                 <span
-                  className="absolute left-1 top-0.5 text-[10px] leading-tight font-semibold text-slate-950 bg-sky-200/90 rounded px-1 py-0.2 shadow-sm max-w-full line-clamp-2 origin-top-left"
+                  className={`${
+                    editMode
+                      ? 'inline-block'
+                      : showLabels
+                        ? 'hidden md:inline-block'
+                        : 'hidden'
+                  } pointer-events-none absolute left-1 top-0.5 text-[10px] leading-tight font-semibold text-slate-950 bg-sky-200/90 rounded px-1 py-0.2 shadow-sm max-w-[95%] truncate origin-top-left`}
                   style={{ transform: `scale(calc(1 / var(--map-zoom)))` }}
                   title={editMode ? 'Double-click or use the toolbar above to rename' : zone.name}
                 >
@@ -363,7 +367,6 @@ export function VenueMap({
           );
         })}
 
-        {/* ticket pins */}
         {visible.map((issue) => {
           const auto = getAutoCoordinates(issue, zones);
           const pos =
@@ -379,7 +382,7 @@ export function VenueMap({
               type="button"
               onPointerDown={(e) => startPinDrag(e, issue, pos)}
               onClick={() => !editMode && onSelectIssue(issue)}
-              className={`absolute z-10 group ${editMode ? 'cursor-grab' : 'cursor-pointer'}`}
+              className={`absolute z-20 group ${editMode ? 'cursor-grab' : 'cursor-pointer'}`}
               style={{
                 left: `${pos.x}%`,
                 top: `${pos.y}%`,
@@ -397,7 +400,6 @@ export function VenueMap({
           );
         })}
 
-        {/* PPM inspection overlay — blue diamonds */}
         {ppmPins.map((pin) => (
           <div
             key={pin.id}
@@ -413,7 +415,6 @@ export function VenueMap({
           </div>
         ))}
 
-        {/* Event setup task overlay — purple squares */}
         {overlayPins.map((pin) => (
           <div
             key={pin.id}
@@ -430,7 +431,6 @@ export function VenueMap({
         ))}
       </div>
 
-      {/* Zoom controls */}
       <div
         className="absolute right-3 bottom-3 z-30 flex flex-col rounded-xl border border-slate-700 bg-slate-900/90 backdrop-blur shadow-lg overflow-hidden"
         onPointerDown={(e) => e.stopPropagation()}
