@@ -11,6 +11,7 @@ import {
   Eye,
   EyeOff,
   Save,
+  CornerDownRight,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { MASTER_LIST_LABELS } from '@/data/masterLists';
@@ -20,15 +21,44 @@ import { StaffUserAccounts } from '@/components/StaffUserAccounts';
 
 const LIST_KEYS = Object.keys(MASTER_LIST_LABELS);
 
+const MODULE_SUBTABS = {
+  mytasks: [
+    { key: 'mytasks.tasks', label: 'My Assigned Tasks' },
+    { key: 'mytasks.items', label: 'My Assigned Items (Tools & Vehicles)' },
+  ],
+  ppm: [
+    { key: 'ppm.roadmap', label: 'PPM Roadmap' },
+    { key: 'ppm.inspections', label: 'Inspections & Rectifications' },
+  ],
+  events: [
+    { key: 'events.timeline', label: 'Master Schedule & Timeline' },
+    { key: 'events.procurement', label: 'Procurement Requests (PR)' },
+  ],
+  inventory: [
+    { key: 'inventory.master', label: 'Stock Master Balance' },
+    { key: 'inventory.consumption', label: 'Consumption Log' },
+    { key: 'inventory.stocklog', label: 'Stock In / Return Log' },
+    { key: 'inventory.custody', label: 'Assigned Tools & Vehicles' },
+  ],
+};
+
 export function BackendLists() {
   const { lists, moduleVisibility, updateModuleVisibility, buildingLocations, updateBuildingLocations } =
     useApp();
   const [activeKey, setActiveKey] = useState(LIST_KEYS[0]);
-  const [section, setSection] = useState('lists'); // 'lists' | 'accounts' | 'visibility' | 'mappings'
+  const [section, setSection] = useState('lists');
+
+  const allVisibilityKeys = Array.from(
+    new Set([...MODULE_KEYS, 'mytasks', 'inventory'])
+  );
+  const allLabels = {
+    ...MODULE_LABELS,
+    mytasks: 'My Tasks',
+    inventory: 'Inventory & Stock',
+  };
 
   return (
     <div className="space-y-4">
-      {/* section switcher */}
       <div className="flex flex-wrap gap-1.5">
         {[
           { id: 'lists', label: 'Master Lists' },
@@ -52,31 +82,75 @@ export function BackendLists() {
 
       {section === 'accounts' && <StaffUserAccounts />}
       {section === 'visibility' && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-2">
-          <h3 className="text-sm font-semibold text-slate-100">Module &amp; Page Visibility</h3>
+        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-2.5">
+          <h3 className="text-sm font-semibold text-slate-100">Module &amp; Sub-Tab Visibility</h3>
           <p className="text-xs text-slate-400">
-            Hidden pages disappear from the navigation bar for all users. Admins can
+            Hidden pages and sub-tabs disappear from navigation for all users. Admins can
             re-enable them here anytime.
           </p>
-          {MODULE_KEYS.map((key) => (
-            <div
-              key={key}
-              className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2"
-            >
-              <span className="text-xs text-slate-200">{MODULE_LABELS[key]}</span>
-              <button
-                onClick={() => updateModuleVisibility({ [key]: moduleVisibility[key] === false })}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium border transition ${
-                  moduleVisibility[key] === false
-                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
-                    : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
-                }`}
-              >
-                {moduleVisibility[key] === false ? <EyeOff size={12} /> : <Eye size={12} />}
-                {moduleVisibility[key] === false ? 'Hidden' : 'Shown'}
-              </button>
-            </div>
-          ))}
+          <div className="space-y-2">
+            {allVisibilityKeys.map((key) => {
+              const parentHidden = moduleVisibility?.[key] === false;
+              const subTabs = MODULE_SUBTABS[key] || [];
+              return (
+                <div
+                  key={key}
+                  className="rounded-lg border border-slate-800 bg-slate-950/50 overflow-hidden"
+                >
+                  <div className="flex items-center justify-between gap-3 px-3 py-2">
+                    <span className="text-xs font-medium text-slate-200">
+                      {allLabels[key] || key}
+                    </span>
+                    <button
+                      onClick={() => updateModuleVisibility({ [key]: parentHidden })}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium border transition ${
+                        parentHidden
+                          ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                          : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                      }`}
+                    >
+                      {parentHidden ? <EyeOff size={12} /> : <Eye size={12} />}
+                      {parentHidden ? 'Hidden' : 'Shown'}
+                    </button>
+                  </div>
+
+                  {subTabs.length > 0 && (
+                    <div
+                      className={`border-t border-slate-800/80 bg-slate-900/40 px-3 py-2 space-y-1.5 ${
+                        parentHidden ? 'opacity-45 pointer-events-none' : ''
+                      }`}
+                    >
+                      {subTabs.map((sub) => {
+                        const subHidden = moduleVisibility?.[sub.key] === false;
+                        return (
+                          <div
+                            key={sub.key}
+                            className="flex items-center justify-between gap-3 pl-4 py-1"
+                          >
+                            <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-400">
+                              <CornerDownRight size={12} className="text-slate-600" />
+                              {sub.label}
+                            </span>
+                            <button
+                              onClick={() => updateModuleVisibility({ [sub.key]: subHidden })}
+                              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-medium border transition ${
+                                subHidden
+                                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                                  : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                              }`}
+                            >
+                              {subHidden ? <EyeOff size={11} /> : <Eye size={11} />}
+                              {subHidden ? 'Hidden' : 'Shown'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
       {section === 'mappings' && (
@@ -117,7 +191,6 @@ export function BackendLists() {
     </div>
   );
 }
-
 function BuildingLocationMappings({ lists, mappings, onChange }) {
   const [building, setBuilding] = useState('');
   const [locations, setLocations] = useState([]);
@@ -217,7 +290,7 @@ function ListEditor({ listKey }) {
   const { lists, addMasterItem, updateMasterItem, deleteMasterItem } = useApp();
   const items = lists[listKey];
   const [newVal, setNewVal] = useState('');
-  const [editing, setEditing] = useState(null); // {old, value}
+  const [editing, setEditing] = useState(null);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
 
