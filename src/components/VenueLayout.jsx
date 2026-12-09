@@ -565,7 +565,7 @@ function FullScreenOverlay({
             values={filters}
             onChange={onFilters}
             layers={layers}
-            onLayers={toggleLayers}
+            onLayers={onLayers}
           />
         </div>
       </div>
