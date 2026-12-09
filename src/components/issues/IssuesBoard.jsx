@@ -166,7 +166,7 @@ export function IssuesBoard({ onLogin }) {
             {filtered.length} issue{filtered.length !== 1 ? 's' : ''}
             {!isStaff && ' · showing open issues only'}
           </p>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="flex flex-col gap-3">
             {filtered.map((issue) => (
               <TicketCard
                 key={issue.id}
