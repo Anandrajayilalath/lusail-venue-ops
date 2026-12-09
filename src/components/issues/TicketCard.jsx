@@ -37,6 +37,24 @@ import {
 
 export const TASK_CATEGORIES = ['CM', 'General Requirement', 'Event Delivery'];
 
+function PhotoThumb({ url, label, onClick, closed = false }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={!url}
+      className={`group flex items-center gap-2 lg:block lg:w-full text-left ${!url ? 'cursor-default' : ''}`}
+    >
+      {url ? (
+        <img src={url} alt={label} className="h-14 w-14 lg:h-20 lg:w-full rounded-lg object-cover border border-slate-700 group-hover:border-sky-400 transition" />
+      ) : (
+        <span className={`flex h-14 w-14 lg:h-20 lg:w-full items-center justify-center rounded-lg border border-dashed ${closed ? 'border-amber-500/40 text-amber-300' : 'border-slate-700 text-slate-600'} text-[10px] text-center`}>{label}</span>
+      )}
+      <span className={`lg:block lg:mt-1 text-[10px] ${closed && !url ? 'text-amber-300/80' : 'text-slate-500'}`}>{label}</span>
+    </button>
+  );
+}
+
 // 4-stage visual workflow stepper.
 const STAGES = ['Open', 'In Progress', 'Pending Verification', 'Verified & Closed'];
 
@@ -77,7 +95,7 @@ function Stepper({ status }) {
   );
 }
 
-export function TicketCard({ issue, onResolve }) {
+export function TicketCard({ issue, onResolve, viewMode = 'gallery' }) {
   const { isStaff, currentUser, isManager, reopenIssue, deleteIssue, updateIssue, staffAccounts, issues } = useApp();
   const [copied, setCopied] = useState(false);
   const [shared, setShared] = useState(false);
@@ -121,6 +139,70 @@ export function TicketCard({ issue, onResolve }) {
   };
 
   const startWork = () => updateIssue(issue.id, { status: 'In Progress' });
+
+  if (viewMode === 'list') {
+    return (
+      <div
+        className={`rounded-xl border bg-slate-900/70 overflow-hidden transition flex flex-col lg:flex-row ${
+          isClosed
+            ? 'border-slate-800 opacity-75'
+            : issue.essential
+            ? 'border-rose-500/40 ring-1 ring-rose-500/20'
+            : 'border-slate-800 hover:border-slate-700'
+        }`}
+      >
+        <div className="min-w-0 flex-1 lg:border-r lg:border-slate-800/70">
+          <Stepper status={issue.status} />
+          <div className="px-3.5 py-2.5 flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <button onClick={copyId} className="font-mono text-sm font-semibold text-sky-300 hover:text-sky-200" title="Copy Ticket ID">
+                  {issue.id} {copied ? <CheckCircle2 size={12} className="inline text-emerald-400" /> : <Copy size={12} className="inline opacity-50" />}
+                </button>
+                <Badge className={statusClasses(issue.status)}>{issue.status}</Badge>
+                <Badge className={priorityClasses(issue.priority)}>{issue.priority}</Badge>
+                <Badge className="bg-slate-700/40 text-slate-300 border-slate-600"><Tag size={10} /> {issue.taskCategory || 'CM'}</Badge>
+                {issue.essential && <Badge className="bg-rose-500/20 text-rose-300 border-rose-500/50"><Flame size={10} /> Essential</Badge>}
+              </div>
+              <p className="mt-1 text-sm font-semibold text-slate-100 truncate">{issue.description}</p>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+                <span className="text-sky-300">{locationPath(issue) || 'Location not specified'}</span>
+                <span><Layers size={11} className="inline mr-1 text-slate-500" />{issue.scope || 'General'}</span>
+                <span><User size={11} className="inline mr-1 text-slate-500" />{issue.assignedOwner || 'Unassigned'}{issue.assignedTech ? ` · ${issue.assignedTech}` : ''}</span>
+              </div>
+            </div>
+            {isStaff && isManager && (
+              <Select value={issue.assignedTech || ''} onChange={(e) => updateIssue(issue.id, { assignedTech: e.target.value })} className="hidden xl:block text-xs py-1 w-44 shrink-0">
+                <option value="">Assign technician</option>
+                {technicians.map((t) => <option key={t.id} value={t.fullName}>{t.fullName}</option>)}
+              </Select>
+            )}
+          </div>
+          <div className="px-3.5 pb-2.5 flex flex-wrap items-center gap-1.5">
+            <Button variant={shared ? 'success' : 'outline'} size="sm" onClick={quickShare}><Share2 size={12} /> {shared ? 'Copied' : 'Quick Share'}</Button>
+            <Button variant="whatsapp" size="sm" onClick={openWhatsApp}><Send size={12} /> WhatsApp</Button>
+            <Button variant="email" size="sm" onClick={openEmail}><Mail size={12} /> Email</Button>
+            {isStaff && <Button variant="ghost" size="sm" onClick={() => setWorkflowModal('edit')}><Pencil size={12} /> Edit</Button>}
+            {isStaff && <Button variant="ghost" size="sm" onClick={() => setWorkflowModal('history')}><ClipboardList size={12} /> History</Button>}
+            {isStaff && !isClosed && issue.status === 'Open' && (isManager || isMyTicket) && <Button variant="secondary" size="sm" onClick={startWork}>Start Work</Button>}
+            {isStaff && !isClosed && (issue.status === 'Open' || issue.status === 'In Progress') && (isMyTicket || (currentUser?.role === 'Technician' && !issue.assignedTech)) && <Button variant="success" size="sm" onClick={() => setWorkflowModal('submit')}>Submit Work</Button>}
+            {isStaff && isManager && issue.status === 'Pending Verification' && <Button variant="success" size="sm" onClick={() => setWorkflowModal('verify')}><CheckCircle2 size={12} /> Resolve</Button>}
+            {isStaff && !isClosed && !isMyTicket && <Button variant="outline" size="sm" onClick={() => onResolve(issue)}>Resolve</Button>}
+            {isStaff && <button onClick={() => { if (confirm(`Delete ticket ${issue.id}? This cannot be undone.`)) deleteIssue(issue.id); }} className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10" title="Delete ticket"><Trash2 size={13} /></button>}
+          </div>
+        </div>
+        <div className="order-last flex lg:w-[180px] shrink-0 items-center gap-2 border-t border-slate-800/70 bg-slate-950/30 p-2 lg:flex-col lg:justify-center lg:border-t-0">
+          <PhotoThumb url={issue.issuePhotoUrl} label="ISSUE photo" onClick={() => setLightbox({ url: issue.issuePhotoUrl, title: `${issue.id} · Issue Photo` })} />
+          <PhotoThumb url={issue.resolvedPhotoUrl} label={isClosed ? 'CLOSED photo' : '+ Closed'} onClick={() => issue.resolvedPhotoUrl && setLightbox({ url: issue.resolvedPhotoUrl, title: `${issue.id} · Closed Photo` })} closed={!issue.resolvedPhotoUrl} />
+        </div>
+        {workflowModal === 'submit' && <SubmitWorkModal issue={issue} onClose={() => setWorkflowModal(null)} />}
+        {workflowModal === 'verify' && <VerifyCloseModal issue={issue} technicians={technicians} onClose={() => setWorkflowModal(null)} />}
+        {workflowModal === 'edit' && <EditIssueModal issue={issue} onClose={() => setWorkflowModal(null)} />}
+        {workflowModal === 'history' && <WorkHistoryPanel ticketId={issue.id} onClose={() => setWorkflowModal(null)} />}
+        <PhotoLightbox photo={lightbox?.url} title={lightbox?.title} onClose={() => setLightbox(null)} />
+      </div>
+    );
+  }
 
   return (
     <div

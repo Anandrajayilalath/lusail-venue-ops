@@ -12,7 +12,7 @@ export function repeatFaultFor(issue, issues) {
   const past = (issues || []).filter((i) => i.id !== issue.id && isResolved(i));
   const itemName = norm(issue?.itemName);
   const building = norm(issue?.building);
-  const location = norm(issue?.location);
+  const location = norm(issue?.location || issue?.customLocation);
   const scope = norm(issue?.scope);
 
   const collect = (matches) => ({
@@ -22,8 +22,10 @@ export function repeatFaultFor(issue, issues) {
     ticketIds: matches.map((i) => i.id),
   });
 
-  if (itemName) {
-    const itemMatches = past.filter((i) => norm(i.itemName) === itemName);
+  if (itemName && building) {
+    const itemMatches = past.filter(
+      (i) => norm(i.building) === building && norm(i.itemName) === itemName
+    );
     if (itemMatches.length >= 1) {
       return { kind: 'Repeat Item Fault', ...collect(itemMatches) };
     }

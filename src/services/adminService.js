@@ -68,18 +68,22 @@ export const CONTACT_DEPTS = [
   'ICT',
 ];
 
-export const COMM_CHANNELS = [
-  'Phone Call',
-  'WhatsApp',
-  'Email',
-  'Radio',
-  'In-Person / Meeting',
-];
+export const COMM_CHANNELS = ['Radio', 'WhatsApp', 'Email', 'Face-to-Face', 'Phone Call'];
+export const COMM_PRIORITIES = ['Low', 'Medium', 'High', 'Critical'];
+export const COMM_STATUSES = ['Open', 'In Progress', 'Pending Reply', 'Resolved'];
 
 export const FOLLOW_UP_STATUSES = [
   'Resolved / Closed',
   'Pending Reply',
   'Action Required',
+];
+
+export const CUSTODY_CATEGORIES = [
+  'Tool',
+  'Radio / Comms',
+  'Vehicle / Buggy',
+  'Key / Access',
+  'PPE / Equipment',
 ];
 
 // Pre-configured Lusail Building → valid Location mappings (editable by Admin).
@@ -213,18 +217,30 @@ export async function saveBuildingLocations(map) {
 function mapLog(row) {
   return {
     id: row.log_id,
-    direction: row.direction,
-    ourStaffName: row.our_staff_name,
-    ourTeam: row.our_team,
-    contactedName: row.contacted_name,
-    contactedDept: row.contacted_dept,
-    channel: row.channel,
+    refNo: row.ref_no || `COM-${row.log_id}`,
+    dateTime: row.date_time || row.created_at,
+    requesterName: row.requester_name || row.our_staff_name || '',
+    requesterDivision: row.requester_division || row.our_team || '',
+    direction: row.direction || 'Incoming',
+    ourStaffName: row.our_staff_name || '',
+    ourTeam: row.our_team || '',
+    contactedName: row.contacted_name || '',
+    contactedDept: row.contacted_dept || '',
+    channel: row.channel || 'Phone Call',
     building: row.building || '',
+    location: row.location || '',
+    eventActivity: row.event_activity || '',
     linkedTicketId: row.linked_ticket_id || '',
+    priority: row.priority || 'Medium',
+    description: row.description || row.summary || '',
+    summary: row.summary || row.description || '',
+    assignedTo: row.assigned_to || '',
+    status: row.status || (row.follow_up_status === 'Resolved / Closed' ? 'Resolved' : row.follow_up_status === 'Pending Reply' ? 'Pending Reply' : 'Open'),
+    followUpStatus: row.follow_up_status || 'Pending Reply',
+    completedTime: row.completed_time || null,
+    notes: row.notes || row.latest_result || '',
+    latestResult: row.latest_result || row.notes || '',
     tags: Array.isArray(row.tags) ? row.tags : [],
-    summary: row.summary,
-    latestResult: row.latest_result || '',
-    followUpStatus: row.follow_up_status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -232,6 +248,10 @@ function mapLog(row) {
 
 function toLogRow(entry) {
   const row = {};
+  if (entry.refNo !== undefined) row.ref_no = entry.refNo || null;
+  if (entry.dateTime !== undefined) row.date_time = entry.dateTime || null;
+  if (entry.requesterName !== undefined) row.requester_name = entry.requesterName || null;
+  if (entry.requesterDivision !== undefined) row.requester_division = entry.requesterDivision || null;
   if (entry.direction !== undefined) row.direction = entry.direction;
   if (entry.ourStaffName !== undefined) row.our_staff_name = entry.ourStaffName;
   if (entry.ourTeam !== undefined) row.our_team = entry.ourTeam;
@@ -239,7 +259,15 @@ function toLogRow(entry) {
   if (entry.contactedDept !== undefined) row.contacted_dept = entry.contactedDept;
   if (entry.channel !== undefined) row.channel = entry.channel;
   if (entry.building !== undefined) row.building = entry.building || null;
+  if (entry.location !== undefined) row.location = entry.location || null;
+  if (entry.eventActivity !== undefined) row.event_activity = entry.eventActivity || null;
   if (entry.linkedTicketId !== undefined) row.linked_ticket_id = entry.linkedTicketId || null;
+  if (entry.priority !== undefined) row.priority = entry.priority || 'Medium';
+  if (entry.description !== undefined) row.description = entry.description || null;
+  if (entry.assignedTo !== undefined) row.assigned_to = entry.assignedTo || null;
+  if (entry.status !== undefined) row.status = entry.status || 'Open';
+  if (entry.completedTime !== undefined) row.completed_time = entry.completedTime || null;
+  if (entry.notes !== undefined) row.notes = entry.notes || null;
   if (entry.tags !== undefined) row.tags = entry.tags;
   if (entry.summary !== undefined) row.summary = entry.summary;
   if (entry.latestResult !== undefined) row.latest_result = entry.latestResult || null;
@@ -281,4 +309,114 @@ export async function updateCommLog(id, patch) {
 export async function deleteCommLog(id) {
   const { error } = await supabase.from('comm_log').delete().eq('log_id', id);
   throwIfError(error);
+}
+
+function mapCustodyItem(row) {
+  return {
+    id: row.id,
+    assetCode: row.asset_code || '',
+    itemName: row.item_name || '',
+    category: row.category || 'Tool',
+    serialNo: row.serial_no || '',
+    currentHolder: row.current_holder || '',
+    issuedBy: row.issued_by || '',
+    givenDate: row.given_date || '',
+    pendingTransferTo: row.pending_transfer_to || '',
+    conditionNotes: row.condition_notes || '',
+    status: row.status || 'Returned to Store',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapCustodyLog(row) {
+  return {
+    id: row.id,
+    assetId: row.asset_id,
+    assetCode: row.asset_code || '',
+    itemName: row.item_name || '',
+    fromStaff: row.from_staff || '',
+    toStaff: row.to_staff || '',
+    givenDate: row.given_date || '',
+    returnedDate: row.returned_date || '',
+    conditionNotes: row.condition_notes || '',
+    actionType: row.action_type || '',
+    createdAt: row.created_at,
+  };
+}
+
+export async function getCustodyItems() {
+  const { data, error } = await supabase
+    .from('staff_custody_items')
+    .select('*')
+    .order('asset_code', { ascending: true });
+  throwIfError(error);
+  return (data || []).map(mapCustodyItem);
+}
+
+export async function createCustodyItem(payload) {
+  const { data, error } = await supabase
+    .from('staff_custody_items')
+    .insert({
+      asset_code: String(payload.assetCode || '').trim(),
+      item_name: String(payload.itemName || '').trim(),
+      category: payload.category,
+      serial_no: payload.serialNo || null,
+      current_holder: payload.currentHolder || null,
+      issued_by: payload.issuedBy || null,
+      given_date: payload.givenDate || new Date().toISOString().slice(0, 10),
+      pending_transfer_to: payload.pendingTransferTo || null,
+      condition_notes: payload.conditionNotes || null,
+      status: payload.status || 'Returned to Store',
+    })
+    .select('*')
+    .maybeSingle();
+  throwIfError(error);
+  return data ? mapCustodyItem(data) : null;
+}
+
+export async function updateCustodyItem(id, patch) {
+  const row = {};
+  const fields = {
+    assetCode: 'asset_code', itemName: 'item_name', category: 'category', serialNo: 'serial_no',
+    currentHolder: 'current_holder', issuedBy: 'issued_by', givenDate: 'given_date',
+    pendingTransferTo: 'pending_transfer_to', conditionNotes: 'condition_notes', status: 'status',
+  };
+  Object.entries(fields).forEach(([key, column]) => {
+    if (patch[key] !== undefined) row[column] = patch[key] || null;
+  });
+  row.updated_at = new Date().toISOString();
+  const { data, error } = await supabase.from('staff_custody_items').update(row).eq('id', id).select('*').maybeSingle();
+  throwIfError(error);
+  return data ? mapCustodyItem(data) : null;
+}
+
+export async function deleteCustodyItem(id) {
+  const { error } = await supabase.from('staff_custody_items').delete().eq('id', id);
+  throwIfError(error);
+}
+
+export async function getCustodyLogs() {
+  const { data, error } = await supabase
+    .from('staff_custody_logs')
+    .select('*')
+    .order('created_at', { ascending: false });
+  throwIfError(error);
+  return (data || []).map(mapCustodyLog);
+}
+
+export async function createCustodyLog(payload) {
+  const { data, error } = await supabase.from('staff_custody_logs').insert({
+    asset_id: payload.assetId || null,
+    asset_code: payload.assetCode || '',
+    item_name: payload.itemName || '',
+    from_staff: payload.fromStaff || null,
+    to_staff: payload.toStaff || null,
+    given_date: payload.givenDate || null,
+    returned_date: payload.returnedDate || null,
+    condition_notes: payload.conditionNotes || null,
+    action_type: payload.actionType || 'Issued',
+  }).select('*').maybeSingle();
+  throwIfError(error);
+  return data ? mapCustodyLog(data) : null;
 }

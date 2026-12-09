@@ -74,19 +74,17 @@ export function RegisterIssueModal({ open, onClose }) {
         i.status === 'Pending Verification'
     );
     const norm = (s) => String(s || '').trim().toLowerCase();
-    const sameUnit =
-      form.building &&
-      form.location &&
-      unresolved.filter(
-        (i) =>
-          norm(i.building) === norm(form.building) &&
-          norm(i.location) === norm(form.location === 'Other' ? form.otherLocation : form.location) &&
-          norm(i.unitNumber) === norm(form.unitNumber)
-      );
+    const selectedLocation = form.location === 'Other' ? form.otherLocation : form.location;
+    const sameContext = (i) =>
+      norm(i.building) === norm(form.building) &&
+      norm(i.location) === norm(selectedLocation) &&
+      (!form.unitNumber.trim() || norm(i.unitNumber) === norm(form.unitNumber));
+    const sameUnit = form.building && selectedLocation && unresolved.filter(sameContext);
     const sameItem =
       form.itemName &&
       unresolved.filter(
         (i) =>
+          sameContext(i) &&
           norm(i.itemName) === norm(form.itemName) &&
           (!form.description.trim() ||
             norm(i.description).includes(norm(form.description.trim())) ||
@@ -101,10 +99,16 @@ export function RegisterIssueModal({ open, onClose }) {
   }, [issues, form, open]);
 
   // Repeat-cause detector over closed/resolved history.
-  const repeatFault = useMemo(
-    () => (open && form.building ? repeatFaultFor(form, issues) : null),
-    [issues, form, open]
-  );
+  const repeatFault = useMemo(() => {
+    if (!open || !form.building) return null;
+    return repeatFaultFor(
+      {
+        ...form,
+        location: form.location === 'Other' ? form.otherLocation : form.location,
+      },
+      issues
+    );
+  }, [issues, form, open]);
 
   const blockedByDuplicate = duplicates.length > 0 && !forceSeparate;
 

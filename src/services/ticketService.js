@@ -581,6 +581,11 @@ export async function createInventoryLog(entry) {
   return data ? mapInventoryLog(data) : null;
 }
 
+export async function deleteInventoryLog(id) {
+  const { error } = await supabase.from('inventory_logs').delete().eq('log_id', id);
+  throwIfError(error);
+}
+
 export async function updateInventoryLog(id, patch) {
   const row = {};
   if (patch.itemId !== undefined) row.item_id = patch.itemId;

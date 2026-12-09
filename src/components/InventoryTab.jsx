@@ -90,6 +90,11 @@ export function InventoryTab() {
     deleteInventoryItem,
     createInventoryLog,
     updateInventoryLog,
+    deleteInventoryLog,
+    custodyItems,
+    custodyLogs,
+    createCustodyItem,
+    createCustodyLog,
     pushNotification,
   } = useApp();
 
@@ -97,9 +102,13 @@ export function InventoryTab() {
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [globalThreshold, setGlobalThreshold] = useState(10);
+  const [monthFilter, setMonthFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [inventoryView, setInventoryView] = useState('summary');
 
   const [itemModal, setItemModal] = useState(null);
   const [modalKey, setModalKey] = useState(0);
+  const [custodyForm, setCustodyForm] = useState({ assetCode: '', itemName: '', category: 'Tool', serialNo: '', currentHolder: '', conditionNotes: '' });
   const [consumeItem, setConsumeItem] = useState(null);
   const [stockInModal, setStockInModal] = useState(false);
   const [returnEntry, setReturnEntry] = useState(null);
@@ -154,6 +163,47 @@ export function InventoryTab() {
 
   const logs = inventoryLogs || [];
 
+  const monthLogs = useMemo(
+    () => monthFilter ? logs.filter((entry) => String(entry.date || '').slice(0, 7) === monthFilter) : logs,
+    [logs, monthFilter]
+  );
+
+  const monthMetrics = useMemo(() => {
+    const result = new Map();
+    monthLogs.forEach((entry) => {
+      const key = String(entry.itemId || entry.itemCode);
+      const metric = result.get(key) || { received: 0, consumed: 0, daily: {} };
+      if (entry.type === 'Stock Received' || entry.type === 'Item Returned') metric.received += Number(entry.qty) || 0;
+      if (entry.type === 'Consumption') {
+        metric.consumed += Math.max(0, (Number(entry.qty) || 0) - (Number(entry.returnedQty) || 0));
+        const day = Number(String(entry.date || '').slice(8, 10));
+        if (day > 0) metric.daily[day] = (metric.daily[day] || 0) + (Number(entry.qty) || 0);
+      }
+      result.set(key, metric);
+    });
+    return result;
+  }, [monthLogs]);
+
+  const getMetrics = (item) => {
+    const metric = monthMetrics.get(String(item.id)) || monthMetrics.get(String(item.itemCode)) || { received: 0, consumed: 0, daily: {} };
+    if (!monthFilter) {
+      return {
+        received: Number(item.receivedQty) || 0,
+        consumed: Number(item.consumedQty) || 0,
+        tbc: Math.max(0, (Number(item.openingQty) || 0) + (Number(item.receivedQty) || 0) - (Number(item.consumedQty) || 0)),
+        remaining: Number(item.currentQty) || 0,
+        daily: metric.daily,
+      };
+    }
+    return {
+      received: metric.received,
+      consumed: metric.consumed,
+      tbc: Math.max(0, (Number(item.openingQty) || 0) + metric.received - metric.consumed),
+      remaining: Number(item.currentQty) || 0,
+      daily: metric.daily,
+    };
+  };
+
   const showToast = (msg) => {
     setToast(msg);
     setTimeout(() => setToast(''), 4000);
@@ -175,6 +225,10 @@ export function InventoryTab() {
         const cat = (i.scope || i.category || 'General').toLowerCase();
         if (cat !== categoryFilter.toLowerCase()) return false;
       }
+      const limit = i.minLimit !== undefined && i.minLimit !== null ? Number(i.minLimit) : globalThreshold;
+      if (statusFilter === 'low' && !(Number(i.currentQty) > 0 && Number(i.currentQty) <= limit)) return false;
+      if (statusFilter === 'stock' && !(Number(i.currentQty) > limit)) return false;
+      if (statusFilter === 'out' && Number(i.currentQty) !== 0) return false;
       if (!search.trim()) return true;
       const q = search.toLowerCase();
       return (
@@ -187,13 +241,13 @@ export function InventoryTab() {
   }, [enrichedInventory, categoryFilter, search]);
 
   const stockInLogs = useMemo(
-    () => logs.filter((l) => l.type === 'Stock Received' || l.type === 'Item Returned'),
-    [logs]
+    () => monthLogs.filter((l) => l.type === 'Stock Received' || l.type === 'Item Returned'),
+    [monthLogs]
   );
 
   const consumptionLogs = useMemo(
-    () => logs.filter((l) => l.type === 'Consumption'),
-    [logs]
+    () => monthLogs.filter((l) => l.type === 'Consumption'),
+    [monthLogs]
   );
 
   const triggerLowStockAlert = (item, newQty) => {
@@ -344,6 +398,62 @@ export function InventoryTab() {
     triggerLowStockAlert(item, nextQty);
     setConsumeItem(null);
     showToast(`Logged consumption of ${amount} ${entry.uom} for ${item.itemCode}.`);
+  };
+
+  const canManageCustody = ['Head', 'Head of Department', 'Supervisor', 'Admin'].includes(currentUser?.role) || currentUser?.team === 'Store';
+
+  const handleCreateCustodyItem = async (event) => {
+    event.preventDefault();
+    if (!custodyForm.assetCode.trim() || !custodyForm.itemName.trim() || !custodyForm.currentHolder) return;
+    const givenDate = new Date().toISOString().slice(0, 10);
+    const item = await createCustodyItem({
+      ...custodyForm,
+      issuedBy: currentUser?.fullName || 'Store',
+      givenDate,
+      status: 'In Custody',
+    });
+    if (item) {
+      await createCustodyLog({
+        assetId: item.id,
+        assetCode: item.assetCode,
+        itemName: item.itemName,
+        toStaff: item.currentHolder,
+        givenDate,
+        conditionNotes: item.conditionNotes,
+        actionType: 'Issued',
+      });
+      setCustodyForm({ assetCode: '', itemName: '', category: 'Tool', serialNo: '', currentHolder: '', conditionNotes: '' });
+      showToast(`Issued ${item.assetCode} to ${item.currentHolder}.`);
+    }
+  };
+
+  const exportCustodyLogs = () => {
+    const header = ['Asset Code', 'Item Name', 'Action', 'From Staff', 'To Staff', 'Given Date', 'Returned Date', 'Condition Notes'];
+    const rows = custodyLogs.map((l) => [l.assetCode, l.itemName, l.actionType, l.fromStaff, l.toStaff, l.givenDate, l.returnedDate, `"${String(l.conditionNotes || '').replace(/"/g, '""')}"`]);
+    const blob = new Blob([[header, ...rows].map((row) => row.join(',')).join('\\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'LIC_Custody_Transfer_Return_Log.csv';
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDeleteLog = async (entry) => {
+    if (!confirm(`Delete this ${entry.type.toLowerCase()} record for ${entry.itemCode}? Stock will be reconciled.`)) return;
+    const item = enrichedInventory.find((i) => String(i.id) === String(entry.itemId) || i.itemCode === entry.itemCode);
+    if (item) {
+      const amount = Number(entry.qty) || 0;
+      if (entry.type === 'Consumption') {
+        const net = Math.max(0, amount - (Number(entry.returnedQty) || 0));
+        await updateInventoryItem(item.id, toDbPayload({ ...item, currentQty: Number(item.currentQty) + net, consumedQty: Math.max(0, Number(item.consumedQty) - net) }));
+      } else {
+        const receivedBack = entry.type === 'Stock Received' ? amount : 0;
+        await updateInventoryItem(item.id, toDbPayload({ ...item, currentQty: Math.max(0, Number(item.currentQty) - amount), receivedQty: Math.max(0, Number(item.receivedQty) - receivedBack) }));
+      }
+    }
+    await deleteInventoryLog(entry.id);
+    showToast(`Deleted ${entry.type.toLowerCase()} record for ${entry.itemCode}.`);
   };
 
   const handleStockInSubmit = async ({ itemId, entryType, qty, date, reference, notes }) => {
@@ -544,6 +654,9 @@ export function InventoryTab() {
   };
 
   const handleExportCsv = () => {
+    const dailyHeaders = inventoryView === 'daily' && monthFilter
+      ? Array.from({ length: 31 }, (_, day) => `${day + 1}-${monthFilter.slice(5, 7)}`)
+      : [];
     const header = [
       'NO.',
       'Report Date',
@@ -556,6 +669,9 @@ export function InventoryTab() {
       'QTY Received',
       'QTY Consumption',
       'QTY Closing Balance',
+      ...dailyHeaders,
+      'TBC in ERP',
+      'Remaining Stock',
       'Total Amount Closing Balance QAR',
       'Alert Limit',
     ];
@@ -568,9 +684,14 @@ export function InventoryTab() {
       (i.scope || 'General').toUpperCase(),
       Number(i.openingQty || 0).toFixed(2),
       i.uom || i.unit || 'Pcs',
-      Number(i.receivedQty || 0).toFixed(2),
-      Number(i.consumedQty || 0).toFixed(2),
+      Number(getMetrics(i).received || 0).toFixed(2),
+      Number(getMetrics(i).consumed || 0).toFixed(2),
       Number(i.currentQty || 0).toFixed(2),
+      ...(inventoryView === 'daily' && monthFilter
+        ? Array.from({ length: 31 }, (_, day) => getMetrics(i).daily[day + 1] || '')
+        : []),
+      Number(getMetrics(i).tbc || 0).toFixed(2),
+      Number(getMetrics(i).remaining || 0).toFixed(2),
       Number(i.closingAmountQar || 0).toFixed(2),
       i.minLimit ?? globalThreshold,
     ]);
@@ -579,7 +700,7 @@ export function InventoryTab() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `LCSC_Store_Master_${categoryFilter}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `LCSC_Store_Master_${categoryFilter}_${monthFilter || 'all-months'}_${inventoryView}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -619,6 +740,7 @@ export function InventoryTab() {
             { id: 'master', label: `Stock Master Balance (${enrichedInventory.length})` },
             { id: 'consumption', label: `Consumption Log (${consumptionLogs.length})` },
             { id: 'stocklog', label: `Stock In / Return Log (${stockInLogs.length})` },
+            { id: 'custody', label: `Assigned Tools & Vehicles (${custodyItems.length})` },
           ].map((t) => (
             <button
               key={t.id}
@@ -694,6 +816,30 @@ export function InventoryTab() {
             placeholder="Search Item Number / Product…"
             className="rounded-lg bg-slate-800/70 border border-slate-700 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500/60 w-52"
           />
+          <input
+            type="month"
+            value={monthFilter}
+            onChange={(e) => setMonthFilter(e.target.value)}
+            className="rounded-lg bg-slate-800/70 border border-slate-700 px-2.5 py-1.5 text-xs text-slate-100"
+            aria-label="Filter inventory by month"
+          />
+          <button
+            type="button"
+            onClick={() => setMonthFilter('')}
+            className={`rounded-lg border px-2.5 py-1.5 text-xs ${!monthFilter ? 'border-sky-500/40 bg-sky-500/15 text-sky-300' : 'border-slate-700 text-slate-400 hover:text-slate-200'}`}
+          >
+            All Months
+          </button>
+          <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="text-xs py-1.5 w-auto">
+            <option value="">All Statuses</option>
+            <option value="low">Low Stock · Alert OHD</option>
+            <option value="stock">In Stock</option>
+            <option value="out">Out of Stock (0)</option>
+          </Select>
+          <div className="hidden sm:flex items-center rounded-lg border border-slate-700 bg-slate-900/80 p-0.5">
+            <button type="button" onClick={() => setInventoryView('summary')} className={`px-2.5 py-1.5 text-xs rounded-md ${inventoryView === 'summary' ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400'}`}>Summary View</button>
+            <button type="button" onClick={() => setInventoryView('daily')} disabled={!monthFilter} className={`px-2.5 py-1.5 text-xs rounded-md ${inventoryView === 'daily' ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 disabled:opacity-40'}`}>Daily Sheet</button>
+          </div>
           <Button variant="secondary" size="sm" onClick={() => setStockInModal(true)}>
             <ArrowUpCircle size={14} className="text-emerald-400" /> Stock In / Return
           </Button>
@@ -736,6 +882,11 @@ export function InventoryTab() {
                     <th className="px-3 py-2.5 font-medium text-right">QTY Received</th>
                     <th className="px-3 py-2.5 font-medium text-right">QTY Consumption</th>
                     <th className="px-3 py-2.5 font-medium text-right">QTY Closing Balance</th>
+                    {inventoryView === 'daily' && monthFilter && Array.from({ length: 31 }, (_, day) => (
+                      <th key={`day-head-${day + 1}`} className="px-2 py-2.5 font-medium text-center whitespace-nowrap">{day + 1}-{monthFilter.slice(5, 7)}</th>
+                    ))}
+                    <th className="px-3 py-2.5 font-medium text-right">TBC in ERP</th>
+                    <th className="px-3 py-2.5 font-medium text-right">Remaining Stock</th>
                     <th className="px-3 py-2.5 font-medium text-center">Alert Limit</th>
                     <th className="px-3 py-2.5 font-medium">Status</th>
                     <th className="px-3 py-2.5 font-medium text-right">Actions</th>
@@ -748,6 +899,7 @@ export function InventoryTab() {
                         ? Number(i.minLimit)
                         : globalThreshold;
                     const isLow = Number(i.currentQty) <= limit;
+                    const metrics = getMetrics(i);
                     return (
                       <tr key={i.id} className={`hover:bg-slate-800/35 ${isLow ? 'bg-rose-500/5' : ''}`}>
                         <td className="px-3 py-2 text-slate-500">{idx + 1}</td>
@@ -779,6 +931,12 @@ export function InventoryTab() {
                         <td className="px-3 py-2 text-right font-bold text-slate-100">
                           {Number(i.currentQty || 0).toFixed(2)}
                         </td>
+                        {inventoryView === 'daily' && monthFilter && Array.from({ length: 31 }, (_, day) => {
+                          const consumed = metrics.daily[day + 1] || 0;
+                          return <td key={`day-${i.id}-${day + 1}`} className={`px-2 py-2 text-center ${consumed ? 'bg-emerald-500/20 text-emerald-300 font-semibold' : 'text-slate-700'}`}>{consumed ? consumed : '—'}</td>;
+                        })}
+                        <td className="px-3 py-2 text-right text-sky-300">{Number(metrics.tbc || 0).toFixed(2)}</td>
+                        <td className="px-3 py-2 text-right font-bold text-emerald-300">{Number(metrics.remaining || 0).toFixed(2)}</td>
                         <td className="px-3 py-2 text-center text-slate-400">&lt; {limit}</td>
                         <td className="px-3 py-2 whitespace-nowrap">
                           {isLow ? (
@@ -905,6 +1063,13 @@ export function InventoryTab() {
                             >
                               <Pencil size={11} /> Edit
                             </button>
+                            <button
+                              onClick={() => handleDeleteLog(entry)}
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10"
+                              title="Delete log and reconcile stock"
+                            >
+                              <Trash2 size={12} />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -941,6 +1106,7 @@ export function InventoryTab() {
                     <th className="px-3 py-2.5 font-medium">Logged By</th>
                     <th className="px-3 py-2.5 font-medium">PO / Ticket Ref</th>
                     <th className="px-3 py-2.5 font-medium">Notes</th>
+                    <th className="px-3 py-2.5 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70">
@@ -967,12 +1133,38 @@ export function InventoryTab() {
                       <td className="px-3 py-2 text-slate-300">{entry.technician}</td>
                       <td className="px-3 py-2 text-slate-400">{entry.ticketRef || '—'}</td>
                       <td className="px-3 py-2 text-slate-400">{entry.notes || '—'}</td>
+                      <td className="px-3 py-2 text-right">
+                        <button onClick={() => handleDeleteLog(entry)} className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10" title="Delete log and reconcile stock">
+                          <Trash2 size={13} />
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {subTab === 'custody' && (
+        <div className="space-y-3">
+          {canManageCustody && (
+            <form onSubmit={handleCreateCustodyItem} className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 items-end">
+              <Field label="Asset Code" required><Input value={custodyForm.assetCode} onChange={(e) => setCustodyForm((f) => ({ ...f, assetCode: e.target.value }))} placeholder="TOOL-001" /></Field>
+              <Field label="Item Name" required><Input value={custodyForm.itemName} onChange={(e) => setCustodyForm((f) => ({ ...f, itemName: e.target.value }))} placeholder="Radio / Buggy key" /></Field>
+              <Field label="Category"><Select value={custodyForm.category} onChange={(e) => setCustodyForm((f) => ({ ...f, category: e.target.value }))}>{['Tool', 'Radio / Comms', 'Vehicle / Buggy', 'Key / Access', 'PPE / Equipment'].map((c) => <option key={c}>{c}</option>)}</Select></Field>
+              <Field label="Issue To" required><Select value={custodyForm.currentHolder} onChange={(e) => setCustodyForm((f) => ({ ...f, currentHolder: e.target.value }))}><option value="">Select staff</option>{staffAccounts.filter((a) => a.active).map((a) => <option key={a.id} value={a.fullName}>{a.fullName}</option>)}</Select></Field>
+              <Field label="Serial / Reg."><Input value={custodyForm.serialNo} onChange={(e) => setCustodyForm((f) => ({ ...f, serialNo: e.target.value }))} /></Field>
+              <Field label="Condition"><Input value={custodyForm.conditionNotes} onChange={(e) => setCustodyForm((f) => ({ ...f, conditionNotes: e.target.value }))} placeholder="Good" /></Field>
+              <Button type="submit" className="sm:col-span-2 lg:col-span-1">Issue Item</Button>
+            </form>
+          )}
+          <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
+            <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-slate-800"><span className="text-xs font-semibold text-slate-200">Custody Transfer &amp; Return Log</span><Button variant="ghost" size="sm" onClick={exportCustodyLogs}><Download size={13} /> Export CSV</Button></div>
+            <div className="overflow-x-auto"><table className="w-full min-w-[980px] text-xs"><thead className="bg-slate-900/95 text-slate-300"><tr className="text-left"><th className="px-3 py-2">Asset</th><th className="px-3 py-2">Item</th><th className="px-3 py-2">Category</th><th className="px-3 py-2">Current Holder</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Given Date</th><th className="px-3 py-2">Condition</th></tr></thead><tbody className="divide-y divide-slate-800/70">{custodyItems.map((item) => <tr key={item.id}><td className="px-3 py-2 font-mono text-sky-300">{item.assetCode}</td><td className="px-3 py-2 text-slate-100">{item.itemName}</td><td className="px-3 py-2 text-slate-400">{item.category}</td><td className="px-3 py-2 text-slate-300">{item.currentHolder || 'Store'}</td><td className="px-3 py-2"><Badge className="bg-slate-800 text-slate-300 border-slate-700">{item.status}</Badge></td><td className="px-3 py-2 text-slate-400">{item.givenDate || '—'}</td><td className="px-3 py-2 text-slate-400">{item.conditionNotes || '—'}</td></tr>)}</tbody></table></div>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden"><div className="overflow-x-auto"><table className="w-full min-w-[980px] text-xs"><thead className="bg-slate-900/95 text-slate-300"><tr className="text-left"><th className="px-3 py-2">Asset Code</th><th className="px-3 py-2">Item</th><th className="px-3 py-2">Action</th><th className="px-3 py-2">From Staff</th><th className="px-3 py-2">Transferred To</th><th className="px-3 py-2">Given Date</th><th className="px-3 py-2">Returned Date</th><th className="px-3 py-2">Condition</th></tr></thead><tbody className="divide-y divide-slate-800/70">{custodyLogs.map((log) => <tr key={log.id}><td className="px-3 py-2 font-mono text-sky-300">{log.assetCode}</td><td className="px-3 py-2 text-slate-100">{log.itemName}</td><td className="px-3 py-2 text-slate-300">{log.actionType}</td><td className="px-3 py-2 text-slate-400">{log.fromStaff || '—'}</td><td className="px-3 py-2 text-slate-300">{log.toStaff || '—'}</td><td className="px-3 py-2 text-slate-400">{log.givenDate || '—'}</td><td className="px-3 py-2 text-slate-400">{log.returnedDate || '—'}</td><td className="px-3 py-2 text-slate-400">{log.conditionNotes || '—'}</td></tr>)}</tbody></table></div></div>
         </div>
       )}
 

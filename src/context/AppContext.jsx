@@ -35,11 +35,13 @@ export function AppProvider({ children }) {
   const [venueLayout, setVenueLayout] = useState(null);
   const [inventory, setInventory] = useState([]);
   const [inventoryLogs, setInventoryLogs] = useState([]);
+  const [custodyItems, setCustodyItems] = useState([]);
+  const [custodyLogs, setCustodyLogs] = useState([]);
   const [notifications, setNotifications] = useState([]);
 
   useEffect(() => {
     (async () => {
-      const [s, l, i, subs, layout, vis, maps, staff, log, inv, invLogs] = await Promise.all([
+      const [s, l, i, subs, layout, vis, maps, staff, log, inv, invLogs, custodyItemsData, custodyLogsData] = await Promise.all([
         ticketService.getSettings(),
         ticketService.getMasterLists(),
         ticketService.getIssues(),
@@ -51,6 +53,8 @@ export function AppProvider({ children }) {
         adminService.getCommLog(),
         ticketService.getInventoryItems(),
         ticketService.getInventoryLogs(),
+        adminService.getCustodyItems(),
+        adminService.getCustodyLogs(),
       ]);
       setSettings(s);
       setLists(l);
@@ -62,6 +66,8 @@ export function AppProvider({ children }) {
       setCommLog(log);
       setInventory(inv);
       setInventoryLogs(invLogs);
+      setCustodyItems(custodyItemsData);
+      setCustodyLogs(custodyLogsData);
 
       if (staff.length === 0) {
         try {
@@ -94,6 +100,16 @@ export function AppProvider({ children }) {
         setInventory(await ticketService.getInventoryItems());
       } catch { /* realtime payload applied on next poll */ }
     };
+    const applyCustody = async () => {
+      try {
+        const [items, logs] = await Promise.all([
+          adminService.getCustodyItems(),
+          adminService.getCustodyLogs(),
+        ]);
+        setCustodyItems(items);
+        setCustodyLogs(logs);
+      } catch { /* realtime payload applied on next poll */ }
+    };
 
     const channel = supabase
       .channel('inventory-live')
@@ -107,11 +123,22 @@ export function AppProvider({ children }) {
         { event: '*', schema: 'public', table: 'inventory_items' },
         applyItems
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'staff_custody_items' },
+        applyCustody
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'staff_custody_logs' },
+        applyCustody
+      )
       .subscribe();
 
     const fallback = setInterval(() => {
       applyLogs();
       applyItems();
+      applyCustody();
     }, 15000);
 
     return () => {
@@ -242,6 +269,8 @@ export function AppProvider({ children }) {
       venueLayout,
       inventory,
       inventoryLogs,
+      custodyItems,
+      custodyLogs,
       notifications,
 
       pushNotification,
@@ -341,6 +370,12 @@ export function AppProvider({ children }) {
         await adminService.createCommLog(payload);
         const log = await adminService.getCommLog();
         setCommLog(log);
+        if (payload?.assignedTo) {
+          pushNotification(
+            `You were tagged on a request ${payload.refNo || ''}`.trim(),
+            `${payload.requesterName || 'A requester'} — ${String(payload.description || payload.summary || '').slice(0, 120)}`
+          );
+        }
         return log;
       },
       async updateCommEntry(id, patch) {
@@ -605,12 +640,35 @@ export function AppProvider({ children }) {
         }
         return updated;
       },
+      async deleteInventoryLog(id) {
+        setInventoryLogs((list) => list.filter((entry) => String(entry.id) !== String(id)));
+        await ticketService.deleteInventoryLog(id);
+      },
       async deleteInventoryItem(id) {
         await ticketService.deleteInventoryItem(id);
         return refreshInventory();
       },
+      async createCustodyItem(payload) {
+        const created = await adminService.createCustodyItem(payload);
+        if (created) setCustodyItems((list) => [...list, created]);
+        return created;
+      },
+      async updateCustodyItem(id, patch) {
+        const updated = await adminService.updateCustodyItem(id, patch);
+        if (updated) setCustodyItems((list) => list.map((item) => item.id === id ? updated : item));
+        return updated;
+      },
+      async deleteCustodyItem(id) {
+        await adminService.deleteCustodyItem(id);
+        setCustodyItems((list) => list.filter((item) => item.id !== id));
+      },
+      async createCustodyLog(payload) {
+        const created = await adminService.createCustodyLog(payload);
+        if (created) setCustodyLogs((list) => [created, ...list]);
+        return created;
+      },
     }),
-    [settings, isStaff, currentUser, staffAccounts, moduleVisibility, buildingLocations, commLog, issues, lists, subLocationSuggestions, venueLayout, inventory, inventoryLogs]
+    [settings, isStaff, currentUser, staffAccounts, moduleVisibility, buildingLocations, commLog, issues, lists, subLocationSuggestions, venueLayout, inventory, inventoryLogs, custodyItems, custodyLogs]
   );
 
   if (!settings || !lists || !moduleVisibility) {

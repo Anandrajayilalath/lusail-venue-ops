@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, Lock, Search, Inbox } from 'lucide-react';
+import { Plus, Lock, Search, Inbox, List, LayoutGrid } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { Dashboard } from '@/components/issues/Dashboard';
 import { Filters } from '@/components/issues/Filters';
@@ -26,6 +26,9 @@ export function IssuesBoard({ onLogin }) {
   const [search, setSearch] = useState('');
   const [registerOpen, setRegisterOpen] = useState(false);
   const [resolveTarget, setResolveTarget] = useState(null);
+  const [viewMode, setViewMode] = useState(() =>
+    typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'list' : 'gallery'
+  );
 
   // Public visitors only see unresolved (Open / In Progress) issues.
   const baseIssues = isStaff
@@ -116,11 +119,31 @@ export function IssuesBoard({ onLogin }) {
             className="pl-9"
           />
         </div>
-        {isStaff && (
-          <Button onClick={() => setRegisterOpen(true)}>
-            <Plus size={16} /> Register Issue
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {isStaff && (
+            <div className="hidden lg:flex items-center rounded-lg border border-slate-700 bg-slate-900/80 p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs transition ${viewMode === 'list' ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'}`}
+              >
+                <List size={13} /> Row View
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('gallery')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs transition ${viewMode === 'gallery' ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'}`}
+              >
+                <LayoutGrid size={13} /> Gallery View
+              </button>
+            </div>
+          )}
+          {isStaff && (
+            <Button onClick={() => setRegisterOpen(true)}>
+              <Plus size={16} /> Register Issue
+            </Button>
+          )}
+        </div>
       </div>
 
       <Select
@@ -171,6 +194,7 @@ export function IssuesBoard({ onLogin }) {
               <TicketCard
                 key={issue.id}
                 issue={issue}
+                viewMode={viewMode}
                 onResolve={setResolveTarget}
               />
             ))}

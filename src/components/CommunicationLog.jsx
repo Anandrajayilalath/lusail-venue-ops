@@ -1,486 +1,158 @@
 import { useMemo, useState } from 'react';
 import {
-  Plus,
-  Trash2,
+  CheckCircle2,
+  Download,
   MessageSquare,
-  ArrowUpRight,
-  ArrowDownLeft,
-  Send,
+  Pencil,
+  Plus,
   RefreshCw,
   Search,
+  Trash2,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { Modal, Field, Input, Select, Textarea, Button, Badge, EmptyState } from '@/components/ui/Primitives';
 import {
-  CONTACT_DEPTS,
   COMM_CHANNELS,
-  FOLLOW_UP_STATUSES,
-  STAFF_TEAMS,
+  COMM_PRIORITIES,
+  COMM_STATUSES,
 } from '@/services/adminService';
-import { formatDateTime, whatsappUrl } from '@/utils/format';
+import { formatDateTime } from '@/utils/format';
 
-const DIRECTIONS = ['Outgoing', 'Incoming'];
-const TAG_COLORS = [
-  'bg-sky-500/15 text-sky-300 border-sky-500/40',
-  'bg-violet-500/15 text-violet-300 border-violet-500/40',
-  'bg-amber-500/15 text-amber-300 border-amber-500/40',
-  'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
-  'bg-rose-500/15 text-rose-300 border-rose-500/40',
-];
+const emptyForm = (currentUser) => ({
+  refNo: '',
+  dateTime: new Date().toISOString().slice(0, 16),
+  requesterName: currentUser?.fullName || '',
+  requesterDivision: currentUser?.team || 'Operations',
+  channel: 'Radio',
+  building: '',
+  location: '',
+  eventActivity: '',
+  priority: 'Medium',
+  description: '',
+  assignedTo: '',
+  status: 'Open',
+  completedTime: '',
+  notes: '',
+});
 
-function tagColor(tag) {
-  let h = 0;
-  for (let i = 0; i < tag.length; i++) h = (h * 31 + tag.charCodeAt(i)) >>> 0;
-  return TAG_COLORS[h % TAG_COLORS.length];
+const statusClasses = {
+  Open: 'bg-rose-500/15 text-rose-300 border-rose-500/40',
+  'In Progress': 'bg-sky-500/15 text-sky-300 border-sky-500/40',
+  'Pending Reply': 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+  Resolved: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+};
+
+function toDateTimeInput(value) {
+  if (!value) return '';
+  return String(value).slice(0, 16);
 }
 
-function tagClassName(tag) {
-  return `rounded-full px-2 py-0.5 text-[10px] font-medium border ${tagColor(tag)}`;
-}
+function CommModal({ open, initial, onClose, onSubmit, staffAccounts, lists, currentUser }) {
+  const [form, setForm] = useState(() => initial ? { ...emptyForm(currentUser), ...initial, dateTime: toDateTimeInput(initial.dateTime || initial.createdAt), completedTime: toDateTimeInput(initial.completedTime) } : emptyForm(currentUser));
+  const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const valid = form.requesterName.trim() && form.description.trim();
 
-// Render "@FRT @Ahmed text" with highlighted badges.
-function TaggedText({ text }) {
-  if (!text) return null;
-  const parts = text.split(/(@[\w&/.\- ]+?)(?=\s|$)/g);
-  return (
-    <>
-      {parts.map((part, i) =>
-        part.startsWith('@') ? (
-          <span key={i} className={`inline-flex items-center mx-0.5 ${tagClassName(part.slice(1))}`}>
-            {part}
-          </span>
-        ) : (
-          <span key={i}>{part}</span>
-        )
-      )}
-    </>
-  );
-}
-
-function TagInput({ suggestions, value, onChange }) {
-  const [draft, setDraft] = useState('');
-  const options = suggestions.filter((s) => !value.includes(s));
-  const add = (tag) => {
-    if (tag && !value.includes(tag)) onChange([...value, tag]);
-    setDraft('');
+  const submit = () => {
+    if (!valid) return;
+    onSubmit({
+      ...form,
+      refNo: form.refNo || undefined,
+      dateTime: form.dateTime ? new Date(form.dateTime).toISOString() : new Date().toISOString(),
+      completedTime: form.completedTime ? new Date(form.completedTime).toISOString() : null,
+      ourStaffName: form.requesterName,
+      ourTeam: form.requesterDivision,
+      contactedName: form.requesterName,
+      contactedDept: form.requesterDivision,
+      summary: form.description,
+      latestResult: form.notes,
+      followUpStatus: form.status === 'Resolved' ? 'Resolved / Closed' : form.status === 'Pending Reply' ? 'Pending Reply' : 'Action Required',
+    });
+    onClose();
   };
 
   return (
-    <div className="space-y-1.5">
-      <div className="relative">
-        <Input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              add(draft.replace(/^@/, '').trim());
-            }
-          }}
-          placeholder="Type @ to tag a person or team, then press Enter…"
-          className="text-sm"
-        />
-        {draft.trim() && (
-          <div className="absolute z-10 left-0 right-0 mt-1 rounded-lg border border-slate-700 bg-slate-900 shadow-xl max-h-40 overflow-y-auto">
-            {options
-              .filter((s) => s.toLowerCase().includes(draft.replace(/^@/, '').toLowerCase()))
-              .slice(0, 8)
-              .map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => add(s)}
-                  className="block w-full text-left px-3 py-1.5 text-xs text-slate-300 hover:bg-sky-500/10 hover:text-sky-200"
-                >
-                  @{s}
-                </button>
-              ))}
-          </div>
-        )}
-      </div>
-      {value.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {value.map((tag) => (
-            <span key={tag} className={`inline-flex items-center gap-1 ${tagClassName(tag)}`}>
-              @{tag}
-              <button type="button" onClick={() => onChange(value.filter((t) => t !== tag))}>
-                <X size={9} />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CommModal({ open, initial, onClose, onSubmit }) {
-  const { lists, currentUser } = useApp();
-  const [form, setForm] = useState(
-    initial
-      ? { ...initial, tags: [...initial.tags] }
-      : {
-          direction: 'Outgoing',
-          ourStaffName: currentUser?.fullName || '',
-          ourTeam: currentUser?.team || 'Operations',
-          contactedName: '',
-          contactedDept: 'Events Delivery',
-          channel: 'Phone Call',
-          building: '',
-          linkedTicketId: '',
-          tags: [],
-          summary: '',
-          latestResult: '',
-          followUpStatus: 'Pending Reply',
-        }
-  );
-  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
-  const valid = form.ourStaffName.trim() && form.contactedName.trim() && form.summary.trim();
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={initial ? 'Edit Log Entry' : 'New Communication Log Entry'}
-      subtitle="Track who contacted whom and the latest agreed action"
-      maxWidth="max-w-xl"
-    >
+    <Modal open={open} onClose={onClose} title={initial ? 'Edit Operations Request' : 'Log Operations Request'} subtitle="Capture the request, owner, response, and latest result" maxWidth="max-w-3xl">
       <div className="space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="Direction" required>
-            <Select value={form.direction} onChange={(e) => set('direction', e.target.value)}>
-              <option value="Outgoing">Outgoing — We contacted them</option>
-              <option value="Incoming">Incoming — They contacted us</option>
-            </Select>
-          </Field>
-          <Field label="Channel" required>
-            <Select value={form.channel} onChange={(e) => set('channel', e.target.value)}>
-              {COMM_CHANNELS.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Our Staff Name" required>
-            <Input value={form.ourStaffName} onChange={(e) => set('ourStaffName', e.target.value)} />
-          </Field>
-          <Field label="Our Team" required>
-            <Select value={form.ourTeam} onChange={(e) => set('ourTeam', e.target.value)}>
-              {Array.from(new Set([...STAFF_TEAMS, ...lists.owners])).map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Contacted Person Name" required>
-            <Input value={form.contactedName} onChange={(e) => set('contactedName', e.target.value)} />
-          </Field>
-          <Field label="Contacted Department / Team" required>
-            <Select
-              value={form.contactedDept}
-              onChange={(e) => set('contactedDept', e.target.value)}
-            >
-              {CONTACT_DEPTS.map((d) => (
-                <option key={d}>{d}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Building / Area">
-            <Select value={form.building} onChange={(e) => set('building', e.target.value)}>
-              <option value="">None</option>
-              {lists.buildings.map((b) => (
-                <option key={b}>{b}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Linked Ticket ID" hint="e.g. LIC-1001">
-            <Input
-              value={form.linkedTicketId}
-              onChange={(e) => set('linkedTicketId', e.target.value)}
-              placeholder="#LIC-…"
-            />
-          </Field>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Field label="Ref #"><Input value={form.refNo} onChange={(e) => set('refNo', e.target.value)} placeholder="Auto-generated" /></Field>
+          <Field label="Date & Time" required><Input type="datetime-local" value={form.dateTime} onChange={(e) => set('dateTime', e.target.value)} /></Field>
+          <Field label="Channel" required><Select value={form.channel} onChange={(e) => set('channel', e.target.value)}>{COMM_CHANNELS.map((channel) => <option key={channel}>{channel}</option>)}</Select></Field>
+          <Field label="Requester" required><Input value={form.requesterName} onChange={(e) => set('requesterName', e.target.value)} /></Field>
+          <Field label="Division"><Input value={form.requesterDivision} onChange={(e) => set('requesterDivision', e.target.value)} /></Field>
+          <Field label="Priority"><Select value={form.priority} onChange={(e) => set('priority', e.target.value)}>{COMM_PRIORITIES.map((priority) => <option key={priority}>{priority}</option>)}</Select></Field>
+          <Field label="Building"><Select value={form.building} onChange={(e) => set('building', e.target.value)}><option value="">Select building</option>{(lists?.buildings || []).map((building) => <option key={building}>{building}</option>)}</Select></Field>
+          <Field label="Location"><Input value={form.location} onChange={(e) => set('location', e.target.value)} placeholder="Area / room / zone" /></Field>
+          <Field label="Event / Activity"><Input value={form.eventActivity} onChange={(e) => set('eventActivity', e.target.value)} /></Field>
         </div>
-
-        <Field label="Tag People / Teams (@)">
-          <TagInput
-            value={form.tags}
-            onChange={(tags) => set('tags', tags)}
-            suggestions={[...STAFF_TEAMS, ...CONTACT_DEPTS, ...lists.owners]}
-          />
-        </Field>
-
-        <Field label="Discussion Summary" required>
-          <Textarea
-            rows={3}
-            value={form.summary}
-            onChange={(e) => set('summary', e.target.value)}
-            placeholder="What was discussed…"
-          />
-        </Field>
-        <Field label="Latest Result / Action Agreed">
-          <Textarea
-            rows={2}
-            value={form.latestResult}
-            onChange={(e) => set('latestResult', e.target.value)}
-            placeholder="Outcome or next action agreed…"
-          />
-        </Field>
-        <Field label="Follow-Up Status" required>
-          <Select
-            value={form.followUpStatus}
-            onChange={(e) => set('followUpStatus', e.target.value)}
-          >
-            {FOLLOW_UP_STATUSES.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </Select>
-        </Field>
-
-        <div className="flex gap-2 pt-1">
-          <Button variant="ghost" onClick={onClose} className="flex-1">
-            Cancel
-          </Button>
-          <Button
-            onClick={() => {
-              onSubmit(form);
-              onClose();
-            }}
-            disabled={!valid}
-            className="flex-1"
-          >
-            <Plus size={15} /> {initial ? 'Save' : 'Log Communication'}
-          </Button>
+        <Field label="Description" required><Textarea rows={3} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="What was requested or reported?" /></Field>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Field label="Assigned To / @Tagged Staff"><Select value={form.assignedTo} onChange={(e) => set('assignedTo', e.target.value)}><option value="">Unassigned</option>{staffAccounts.filter((staff) => staff.active).map((staff) => <option key={staff.id} value={staff.fullName}>{staff.fullName}</option>)}</Select></Field>
+          <Field label="Status"><Select value={form.status} onChange={(e) => set('status', e.target.value)}>{COMM_STATUSES.map((status) => <option key={status}>{status}</option>)}</Select></Field>
+          <Field label="Completed Time"><Input type="datetime-local" value={form.completedTime} onChange={(e) => set('completedTime', e.target.value)} /></Field>
         </div>
+        <Field label="Notes / Latest Result"><Textarea rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Latest action, response, or next step" /></Field>
+        <div className="flex gap-2 pt-1"><Button variant="ghost" onClick={onClose} className="flex-1">Cancel</Button><Button onClick={submit} disabled={!valid} className="flex-1"><Plus size={15} /> {initial ? 'Save Changes' : 'Log Request'}</Button></div>
       </div>
     </Modal>
   );
 }
 
-const followUpClasses = {
-  'Resolved / Closed': 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
-  'Pending Reply': 'bg-amber-500/15 text-amber-300 border-amber-500/40',
-  'Action Required': 'bg-rose-500/15 text-rose-300 border-rose-500/40',
-};
-
 export function CommunicationLog() {
-  const { isStaff, commLog, createCommEntry, updateCommEntry, deleteCommEntry, refreshCommLog } =
-    useApp();
-  const [modal, setModal] = useState(null); // null | 'new' | entry
+  const {
+    isStaff,
+    commLog,
+    lists,
+    staffAccounts,
+    currentUser,
+    createCommEntry,
+    updateCommEntry,
+    deleteCommEntry,
+    refreshCommLog,
+  } = useApp();
+  const [modal, setModal] = useState(null);
   const [search, setSearch] = useState('');
-  const [tagFilter, setTagFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState('');
 
-  const allTags = useMemo(
-    () => Array.from(new Set(commLog.flatMap((c) => c.tags))).sort(),
-    [commLog]
-  );
+  const filtered = useMemo(() => commLog.filter((entry) => {
+    if (statusFilter && entry.status !== statusFilter) return false;
+    if (priorityFilter && entry.priority !== priorityFilter) return false;
+    if (!search.trim()) return true;
+    const haystack = [entry.refNo, entry.requesterName, entry.requesterDivision, entry.building, entry.location, entry.eventActivity, entry.description, entry.assignedTo, entry.notes].join(' ').toLowerCase();
+    return haystack.includes(search.trim().toLowerCase());
+  }), [commLog, search, statusFilter, priorityFilter]);
 
-  const filtered = commLog.filter((c) => {
-    if (tagFilter && !c.tags.includes(tagFilter)) return false;
-    if (statusFilter && c.followUpStatus !== statusFilter) return false;
-    if (search) {
-      const q = search.toLowerCase();
-      const hay = [c.ourStaffName, c.contactedName, c.summary, c.latestResult, c.linkedTicketId]
-        .join(' ')
-        .toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
+  const counters = {
+    total: commLog.length,
+    open: commLog.filter((entry) => entry.status === 'Open' || entry.status === 'Pending Reply').length,
+    progress: commLog.filter((entry) => entry.status === 'In Progress').length,
+    resolved: commLog.filter((entry) => entry.status === 'Resolved').length,
+  };
+
+  const exportCsv = () => {
+    const header = ['Ref #', 'Date & Time', 'Requester', 'Division', 'Channel', 'Building', 'Location', 'Event / Activity', 'Priority', 'Description', 'Assigned To', 'Status', 'Completed Time', 'Notes'];
+    const rows = filtered.map((entry) => [entry.refNo, entry.dateTime, entry.requesterName, entry.requesterDivision, entry.channel, entry.building, entry.location, entry.eventActivity, entry.priority, entry.description, entry.assignedTo, entry.status, entry.completedTime || '', entry.notes].map((value) => `"${String(value || '').replace(/"/g, '""')}"`));
+    const blob = new Blob([[header, ...rows].map((row) => row.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `LIC_Operations_Request_Log_${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <MessageSquare size={14} /> Permanent shift &amp; inter-team communication log
-        </div>
-        <div className="flex gap-2">
-          <Button variant="ghost" size="sm" onClick={refreshCommLog}>
-            <RefreshCw size={13} /> Refresh
-          </Button>
-          {isStaff && (
-            <Button variant="primary" size="sm" onClick={() => setModal('new')}>
-              <Plus size={14} /> Log Communication
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* filters */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <div className="relative">
-          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search person, summary, ticket…"
-            className="pl-8 text-xs py-1.5"
-          />
-        </div>
-        <Select
-          value={tagFilter}
-          onChange={(e) => setTagFilter(e.target.value)}
-          className="text-xs py-1.5"
-        >
-          <option value="">All Tagged People / Teams</option>
-          {allTags.map((t) => (
-            <option key={t} value={t}>
-              @{t}
-            </option>
-          ))}
-        </Select>
-        <Select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="text-xs py-1.5"
-        >
-          <option value="">All Follow-Up Statuses</option>
-          {FOLLOW_UP_STATUSES.map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </Select>
-      </div>
-
-      {/* feed */}
-      {filtered.length === 0 ? (
-        <EmptyState
-          icon={MessageSquare}
-          title="No communication entries"
-          subtitle="Log the first call, WhatsApp or meeting of the shift."
-          action={
-            isStaff ? (
-              <Button variant="primary" size="sm" onClick={() => setModal('new')}>
-                <Plus size={14} /> Log Communication
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <div className="space-y-2">
-          {filtered.map((c) => (
-            <div
-              key={c.id}
-              className="rounded-xl border border-slate-800 bg-slate-900/60 p-3 space-y-2"
-            >
-              <div className="flex items-center gap-2 flex-wrap text-xs">
-                <Badge
-                  className={
-                    c.direction === 'Outgoing'
-                      ? 'bg-sky-500/15 text-sky-300 border-sky-500/40'
-                      : 'bg-violet-500/15 text-violet-300 border-violet-500/40'
-                  }
-                >
-                  {c.direction === 'Outgoing' ? (
-                    <ArrowUpRight size={11} className="mr-0.5" />
-                  ) : (
-                    <ArrowDownLeft size={11} className="mr-0.5" />
-                  )}
-                  {c.direction}
-                </Badge>
-                <Badge className="bg-slate-700/50 text-slate-300 border-slate-600/60">
-                  {c.channel}
-                </Badge>
-                <span className="text-slate-200">
-                  {c.direction === 'Outgoing' ? 'We → ' : '← They: '}
-                  <strong>{c.contactedName}</strong>
-                  <span className="text-slate-500"> ({c.contactedDept})</span>
-                </span>
-                <Badge className={followUpClasses[c.followUpStatus]}>{c.followUpStatus}</Badge>
-                <span className="text-[10px] text-slate-500 ml-auto">
-                  {formatDateTime(c.createdAt)} · {c.ourStaffName} ({c.ourTeam})
-                </span>
-              </div>
-
-              {(c.building || c.linkedTicketId) && (
-                <div className="text-[11px] text-slate-400 flex gap-3 flex-wrap">
-                  {c.building && <span>Building: {c.building}</span>}
-                  {c.linkedTicketId && (
-                    <span className="font-mono text-sky-300">{c.linkedTicketId}</span>
-                  )}
-                </div>
-              )}
-
-              {c.tags.length > 0 && (
-                <div className="flex flex-wrap gap-1">
-                  {c.tags.map((t) => (
-                    <button
-                      key={t}
-                      onClick={() => setTagFilter(t === tagFilter ? '' : t)}
-                      className={tagClassName(t)}
-                    >
-                      @{t}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <p className="text-xs text-slate-300 leading-relaxed">
-                <TaggedText text={c.summary} />
-              </p>
-
-              {c.latestResult && (
-                <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-200/90">
-                  <strong className="font-semibold">Latest result:</strong>{' '}
-                  <TaggedText text={c.latestResult} />
-                </div>
-              )}
-
-              {isStaff && (
-                <div className="flex items-center gap-1 pt-1">
-                  <button
-                    onClick={() => setModal(c)}
-                    className="px-2 py-1 rounded text-[11px] text-slate-400 hover:text-sky-300 hover:bg-sky-500/10"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    onClick={() =>
-                      updateCommEntry(c.id, {
-                        latestResult: c.latestResult,
-                        followUpStatus:
-                          c.followUpStatus === 'Pending Reply' ? 'Action Required' : 'Resolved / Closed',
-                      })
-                    }
-                    className="px-2 py-1 rounded text-[11px] text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10"
-                    title="Quick-update the outcome for the next shift"
-                  >
-                    Update Latest Result
-                  </button>
-                  {c.channel !== 'Phone Call' && (
-                    <a
-                      href={whatsappUrl('974', `Follow-up: ${c.summary}`)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-2 py-1 rounded text-[11px] text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 inline-flex items-center gap-1"
-                    >
-                      <Send size={10} /> Ping on WhatsApp
-                    </a>
-                  )}
-                  <button
-                    onClick={() => {
-                      if (confirm('Delete this log entry?')) deleteCommEntry(c.id);
-                    }}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 ml-auto"
-                    title="Delete"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {modal && (
-        <CommModal
-          open
-          initial={modal === 'new' ? null : modal}
-          onClose={() => setModal(null)}
-          onSubmit={(form) =>
-            modal === 'new' ? createCommEntry(form) : updateCommEntry(modal.id, form)
-          }
-        />
-      )}
+      <div className="flex items-center justify-between gap-3 flex-wrap"><div><h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2"><MessageSquare size={16} className="text-sky-300" /> Operations Request &amp; Action Log</h2><p className="text-xs text-slate-500 mt-1">One shared record for radio, WhatsApp, email, phone, and face-to-face requests.</p></div><div className="flex gap-2">{isStaff && <Button variant="primary" size="sm" onClick={() => setModal('new')}><Plus size={14} /> Log Request</Button>}<Button variant="ghost" size="sm" onClick={refreshCommLog}><RefreshCw size={13} /> Refresh</Button><Button variant="ghost" size="sm" onClick={exportCsv}><Download size={13} /> Export CSV</Button></div></div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2"><Kpi label="Total Logged" value={counters.total} /><Kpi label="Open / Pending" value={counters.open} tone="amber" /><Kpi label="In Progress" value={counters.progress} tone="sky" /><Kpi label="Resolved / Closed" value={counters.resolved} tone="emerald" /></div>
+      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 flex flex-wrap gap-2"><div className="relative flex-1 min-w-[220px]"><Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search ref, requester, location, event, description…" className="pl-8 text-xs py-1.5" /></div><Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-auto text-xs py-1.5"><option value="">All Statuses</option>{COMM_STATUSES.map((status) => <option key={status}>{status}</option>)}</Select><Select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="w-auto text-xs py-1.5"><option value="">All Priorities</option>{COMM_PRIORITIES.map((priority) => <option key={priority}>{priority}</option>)}</Select></div>
+      {filtered.length === 0 ? <EmptyState icon={MessageSquare} title="No requests logged" subtitle="Log the next operational request to start the shared action history." action={isStaff ? <Button size="sm" onClick={() => setModal('new')}><Plus size={14} /> Log Request</Button> : undefined} /> : <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden"><div className="overflow-x-auto"><table className="w-full min-w-[1500px] text-xs"><thead className="bg-slate-900/95 text-slate-300 border-b border-slate-800"><tr className="text-left"><th className="px-3 py-2.5">Ref #</th><th className="px-3 py-2.5">Date &amp; Time</th><th className="px-3 py-2.5">Requester &amp; Division</th><th className="px-3 py-2.5">Channel</th><th className="px-3 py-2.5">Building / Location</th><th className="px-3 py-2.5">Event / Activity</th><th className="px-3 py-2.5">Priority</th><th className="px-3 py-2.5 min-w-[240px]">Description</th><th className="px-3 py-2.5">Assigned To / @Tagged Staff</th><th className="px-3 py-2.5">Status</th><th className="px-3 py-2.5">Completed Time</th><th className="px-3 py-2.5 min-w-[220px]">Notes / Latest Result</th><th className="px-3 py-2.5 text-right">Actions</th></tr></thead><tbody className="divide-y divide-slate-800/70">{filtered.map((entry) => <tr key={entry.id} className="hover:bg-slate-800/35 align-top"><td className="px-3 py-2 font-mono text-sky-300 whitespace-nowrap">{entry.refNo}</td><td className="px-3 py-2 text-slate-400 whitespace-nowrap">{formatDateTime(entry.dateTime)}</td><td className="px-3 py-2 text-slate-200"><div>{entry.requesterName}</div><div className="text-slate-500">{entry.requesterDivision}</div></td><td className="px-3 py-2 text-slate-300 whitespace-nowrap">{entry.channel}</td><td className="px-3 py-2 text-slate-300"><div>{entry.building || '—'}</div><div className="text-slate-500">{entry.location || '—'}</div></td><td className="px-3 py-2 text-slate-300">{entry.eventActivity || '—'}</td><td className="px-3 py-2"><Badge className={entry.priority === 'Critical' || entry.priority === 'High' ? 'bg-rose-500/15 text-rose-300 border-rose-500/40' : 'bg-slate-800 text-slate-300 border-slate-700'}>{entry.priority}</Badge></td><td className="px-3 py-2 text-slate-300 whitespace-normal">{entry.description}</td><td className="px-3 py-2 text-sky-200">{entry.assignedTo ? `@${entry.assignedTo}` : 'Unassigned'}</td><td className="px-3 py-2"><Badge className={statusClasses[entry.status] || statusClasses.Open}>{entry.status}</Badge></td><td className="px-3 py-2 text-slate-400 whitespace-nowrap">{entry.completedTime ? formatDateTime(entry.completedTime) : '—'}</td><td className="px-3 py-2 text-slate-400 whitespace-normal">{entry.notes || '—'}</td><td className="px-3 py-2 text-right whitespace-nowrap">{isStaff && <><button onClick={() => setModal(entry)} className="p-1.5 text-slate-400 hover:text-sky-300" title="Edit"><Pencil size={13} /></button><button onClick={() => { if (confirm('Delete this request log?')) deleteCommEntry(entry.id); }} className="p-1.5 text-slate-500 hover:text-rose-400" title="Delete"><Trash2 size={13} /></button></>}</td></tr>)}</tbody></table></div></div>}
+      {modal && <CommModal open initial={modal === 'new' ? null : modal} onClose={() => setModal(null)} onSubmit={(form) => modal === 'new' ? createCommEntry(form) : updateCommEntry(modal.id, form)} staffAccounts={staffAccounts} lists={lists} currentUser={currentUser} />}
     </div>
   );
+}
+
+function Kpi({ label, value, tone = 'slate' }) {
+  const tones = { slate: 'border-slate-700 text-slate-100', amber: 'border-amber-500/30 text-amber-300', sky: 'border-sky-500/30 text-sky-300', emerald: 'border-emerald-500/30 text-emerald-300' };
+  return <div className={`rounded-xl border bg-slate-900/70 px-3 py-2.5 ${tones[tone]}`}><div className="text-[10px] uppercase tracking-wide text-slate-500">{label}</div><div className="mt-1 text-xl font-semibold">{value}</div></div>;
 }
