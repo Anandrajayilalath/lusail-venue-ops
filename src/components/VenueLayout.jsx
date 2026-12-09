@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   ShieldX,
   Maximize2,
+  Tag,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { Button, Badge } from '@/components/ui/Primitives';
@@ -58,6 +59,7 @@ export function VenueLayout({ onGoToIssues }) {
   const [selectedIssueId, setSelectedIssueId] = useState(null);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [layers, setLayers] = useState(EMPTY_LAYERS);
+  const [showLabels, setShowLabels] = useState(true);
   const [fullScreen, setFullScreen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -283,6 +285,7 @@ export function VenueLayout({ onGoToIssues }) {
           zones={venueLayout.zones}
           filters={filters}
           editMode={false}
+          showLabels={showLabels}
           fullScreen={false}
           onSelectIssue={(issue) => setSelectedIssueId(issue.id)}
           overlayPins={eventPins}
@@ -304,16 +307,14 @@ export function VenueLayout({ onGoToIssues }) {
             readiness={readinessBadge}
             ppmPins={ppmPins}
             eventPins={eventPins}
-            showIssues={layers.issues}
+            showLabels={showLabels}
           />
         )}
       </div>
     );
   }
-
   return (
     <div className="space-y-4">
-      {/* toolbar */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
           {editMode ? (
@@ -341,6 +342,9 @@ export function VenueLayout({ onGoToIssues }) {
           >
             <Upload size={14} /> {uploading ? 'Uploading…' : venueLayout.url ? 'Replace Map Image' : 'Upload Map Image'}
           </Button>
+          <span className="text-[11px] text-slate-400">
+            Recommended: 2560×1440 px (16:9 JPEG/PNG, under 5 MB)
+          </span>
           <input
             ref={fileRef}
             type="file"
@@ -368,7 +372,6 @@ export function VenueLayout({ onGoToIssues }) {
         </Button>
       </div>
 
-      {/* Selected Area Name & Building/Location Mapping Bar */}
       {editMode && selectedZone && (
         <div className="rounded-xl border border-sky-500/40 bg-slate-900/95 p-3 flex flex-wrap items-center gap-3">
           <span className="text-xs font-semibold text-sky-300">Selected Area:</span>
@@ -438,6 +441,7 @@ export function VenueLayout({ onGoToIssues }) {
         zones={zones}
         filters={filters}
         editMode={editMode}
+        showLabels={showLabels}
         selectedZoneId={selectedZoneId}
         onSelectZone={setSelectedZoneId}
         onZoneGeometry={updateZoneGeometry}
@@ -448,31 +452,42 @@ export function VenueLayout({ onGoToIssues }) {
         overlayPins={eventPins}
       />
 
-      <div className="flex items-center gap-4 text-[11px] text-slate-400 flex-wrap">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-rose-400" /> Open
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-amber-400" /> Ongoing
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" /> Resolved / Closed
-        </span>
-        {layers.ppm && (
+      <div className="flex items-center justify-between gap-4 text-[11px] text-slate-400 flex-wrap">
+        <div className="flex items-center gap-4 flex-wrap">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 bg-sky-400 rotate-45 rounded-[2px]" /> PPM due
+            <span className="w-2.5 h-2.5 rounded-full bg-rose-400" /> Open
           </span>
-        )}
-        {layers.eventTasks && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 bg-violet-400 rounded-[2px]" /> Event setup
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-400" /> Ongoing
           </span>
-        )}
-        {editMode && (
-          <span className="text-sky-300">
-            Click an area to edit its name or link a building above; drag to move or resize; drag a pin to reposition its ticket.
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" /> Resolved / Closed
           </span>
-        )}
+          {layers.ppm && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 bg-sky-400 rotate-45 rounded-[2px]" /> PPM due
+            </span>
+          )}
+          {layers.eventTasks && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 bg-violet-400 rounded-[2px]" /> Event setup
+            </span>
+          )}
+          {editMode && (
+            <span className="text-sky-300">
+              Click an area to edit its name or link a building above; drag to move or resize; drag a pin to reposition its ticket.
+            </span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowLabels((s) => !s)}
+          className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/90 px-2.5 py-1 text-[11px] text-slate-300 hover:text-sky-300 hover:border-sky-500/40 transition"
+        >
+          <Tag size={12} />
+          {showLabels ? 'Hide Area Labels' : 'Show Area Labels'}
+        </button>
       </div>
 
       {selectedIssue && (
@@ -513,7 +528,7 @@ export function VenueLayout({ onGoToIssues }) {
           readiness={readinessBadge}
           ppmPins={ppmPins}
           eventPins={eventPins}
-          editMode={false}
+          showLabels={showLabels}
         />
       )}
     </div>
@@ -532,6 +547,7 @@ function FullScreenOverlay({
   readiness,
   ppmPins,
   eventPins,
+  showLabels = true,
 }) {
   return (
     <div className="fixed inset-0 z-50 bg-slate-950 flex flex-col">
@@ -549,7 +565,7 @@ function FullScreenOverlay({
             values={filters}
             onChange={onFilters}
             layers={layers}
-            onLayers={onLayers}
+            onLayers={toggleLayers}
           />
         </div>
       </div>
@@ -559,6 +575,7 @@ function FullScreenOverlay({
         zones={zones}
         filters={filters}
         editMode={false}
+        showLabels={showLabels}
         fullScreen
         onSelectIssue={() => {}}
         ppmPins={ppmPins}
@@ -567,7 +584,6 @@ function FullScreenOverlay({
     </div>
   );
 }
-
 function ReadinessBadge({ essential, minor, building, onViewIssues }) {
   const scope = building || 'Overall Venue';
   if (essential > 0) {
