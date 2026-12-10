@@ -27,7 +27,7 @@ export function IssuesBoard({ onLogin }) {
   const [registerOpen, setRegisterOpen] = useState(false);
   const [resolveTarget, setResolveTarget] = useState(null);
   const [viewMode, setViewMode] = useState(() =>
-    typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'list' : 'gallery'
+    typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'gallery' : 'list'
   );
 
   // Public visitors only see unresolved (Open / In Progress) issues.
