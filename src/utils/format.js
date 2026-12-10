@@ -91,7 +91,7 @@ export function locationPath(issue) {
 
 export function whatsappUrl(phone, text) {
   const clean = (phone || '').replace(/[^0-9]/g, '');
-  return `https://wa.me/${clean || '974'}?text=${encodeURIComponent(text)}`;
+  return `https://wa.me/${clean || ''}?text=${encodeURIComponent(text)}`;
 }
 
 export function emailUrl(to, subject, body) {
