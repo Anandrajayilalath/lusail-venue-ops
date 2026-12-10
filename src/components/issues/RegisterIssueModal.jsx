@@ -28,7 +28,7 @@ const empty = {
   assignedOwner: '',
   concernedName: '',
   concernedEmail: '',
-  concernedWhatsapp: '974',
+  concernedWhatsapp: '',
 };
 
 export function RegisterIssueModal({ open, onClose }) {
@@ -151,7 +151,7 @@ export function RegisterIssueModal({ open, onClose }) {
   };
 
   const sendWhatsApp = (issue) => {
-    const phone = issue.concernedWhatsapp || '974';
+    const phone = issue.concernedWhatsapp || '';
     window.open(whatsappUrl(phone, notifyBody(issue)), '_blank');
   };
 
@@ -518,12 +518,12 @@ export function RegisterIssueModal({ open, onClose }) {
                 placeholder="name@example.qa"
               />
             </Field>
-            <Field label="WhatsApp Number" hint="Default prefix 974 (Qatar)">
+            <Field label="WhatsApp Number" hint="Default prefix  (Qatar)">
               <Input
                 inputMode="tel"
                 value={form.concernedWhatsapp}
                 onChange={(e) => set('concernedWhatsapp', e.target.value)}
-                placeholder="974XXXXXXXX"
+                placeholder="XXXXXXXXXXX"
               />
             </Field>
           </div>
