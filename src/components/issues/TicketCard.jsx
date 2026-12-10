@@ -126,7 +126,7 @@ export function TicketCard({ issue, onResolve, viewMode = 'gallery' }) {
 
   const openWhatsApp = () =>
     window.open(
-      whatsappUrl(issue.concernedWhatsapp || '974', quickShareText(issue)),
+      whatsappUrl(issue.concernedWhatsapp || '', quickShareText(issue)),
       '_blank'
     );
 
