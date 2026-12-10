@@ -122,19 +122,20 @@ export function IssuesBoard({ onLogin }) {
         <div className="flex items-center gap-2">
           {isStaff && (
             <div className="hidden lg:flex items-center rounded-lg border border-slate-700 bg-slate-900/80 p-0.5">
-              <button
-                type="button"
-                onClick={() => setViewMode('list')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs transition ${viewMode === 'list' ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'}`}
-              >
-                <List size={13} /> Row View
-              </button>
+              
               <button
                 type="button"
                 onClick={() => setViewMode('gallery')}
                 className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs transition ${viewMode === 'gallery' ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'}`}
               >
                 <LayoutGrid size={13} /> Gallery View
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs transition ${viewMode === 'list' ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'}`}
+              >
+                <List size={13} /> Row View
               </button>
             </div>
           )}
