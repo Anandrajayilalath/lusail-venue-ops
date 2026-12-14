@@ -257,8 +257,8 @@ export function SubmitWorkModal({ issue, onClose }) {
     try {
       await submitWorkDone(issue.id, { notes, resolvedPhoto: photo?.blob || null });
       onClose();
-    } catch {
-      setError('Could not submit the work. Please try again.');
+    } catch (err) {
+      setError(err?.message || 'Could not submit the work. Please try again.');
     } finally {
       setSaving(false);
     }

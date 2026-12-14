@@ -93,7 +93,7 @@ async function mapIssueWithPhotos(row) {
   const issue = mapIssue(row);
   const [issuePhotoUrl, resolvedPhotoUrl] = await Promise.all([
     signedPhotoUrl(row.issue_photo_path),
-    signedPhotoUrl(row.resolved_photo_path),
+    signedPhotoUrl(row.resolved_photo_path || row.closed_photo),
   ]);
   return { ...issue, issuePhotoUrl, resolvedPhotoUrl };
 }
@@ -125,7 +125,10 @@ function toIssueRow(payload, { insert = false } = {}) {
   if (insert || payload.status !== undefined) row.status = payload.status || 'Open';
   if (payload.resolvedByOwner !== undefined) row.resolved_by_owner = payload.resolvedByOwner || null;
   if (payload.resolvedByStaff !== undefined) row.resolved_by_staff = payload.resolvedByStaff || null;
-  if (payload.resolvedPhotoPath !== undefined) row.resolved_photo_path = payload.resolvedPhotoPath || null;
+  if (payload.resolvedPhotoPath !== undefined) {
+    row.resolved_photo_path = payload.resolvedPhotoPath || null;
+    row.closed_photo = payload.resolvedPhotoPath || null;
+  }
   if (payload.issuePhotoPath !== undefined) row.issue_photo_path = payload.issuePhotoPath || null;
   if (payload.resolutionNotes !== undefined) row.resolution_notes = payload.resolutionNotes || null;
   if (payload.resolvedAt !== undefined) row.resolved_at = payload.resolvedAt || null;
@@ -147,9 +150,13 @@ async function uploadPhotoForIssue(ticketId, photoType, blob) {
   throwIfError(uploadError);
 
   const column = photoType === 'issue' ? 'issue_photo_path' : 'resolved_photo_path';
+  const updatePayload =
+    photoType === 'issue'
+      ? { issue_photo_path: path }
+      : { resolved_photo_path: path, closed_photo: path };
   const { error: updateError } = await supabase
     .from('issues')
-    .update({ [column]: path, updated_at: new Date().toISOString() })
+    .update({ ...updatePayload, updated_at: new Date().toISOString() })
     .eq('ticket_id', ticketId);
   throwIfError(updateError);
 }
@@ -651,7 +658,7 @@ export async function deleteInventoryItem(id) {
 
 export async function deleteIssue(id) {
   const row = await getIssueRow(id);
-  const photoPaths = [row?.issue_photo_path, row?.resolved_photo_path].filter(Boolean);
+  const photoPaths = [row?.issue_photo_path, row?.resolved_photo_path || row?.closed_photo].filter(Boolean);
   if (photoPaths.length > 0) {
     const { error: storageError } = await supabase.storage
       .from('ticket-photos')

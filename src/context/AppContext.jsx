@@ -493,15 +493,6 @@ export function AppProvider({ children }) {
           status: 'Pending Verification',
           resolutionNotes: notes,
         });
-        // Persist the completion (closed / after) photo so supervisors can
-        // compare Before vs After in the verification modal.
-        if (resolvedPhoto) {
-          try {
-            await ticketService.uploadResolvedPhoto(id, resolvedPhoto);
-          } catch (photoError) {
-            console.error('Completion photo upload failed', photoError);
-          }
-        }
         await ticketService.addWorkHistory({
           ticketId: id,
           action: 'Submitted Work Done',
@@ -509,6 +500,19 @@ export function AppProvider({ children }) {
           actorRole: currentUser?.role || 'Technician',
           notes,
         });
+        // Persist the completion (closed / after) photo so supervisors can
+        // compare Before vs After in the verification modal. A failed upload
+        // must be visible to the technician, not silently dropped.
+        if (resolvedPhoto) {
+          try {
+            await ticketService.uploadResolvedPhoto(id, resolvedPhoto);
+          } catch (photoError) {
+            console.error('Completion photo upload failed', photoError);
+            const updatedIssues = await ticketService.getIssues();
+            setIssues(updatedIssues);
+            throw new Error('The work was submitted, but the completion photo could not be uploaded. Please retry from the same ticket — your notes are already saved.');
+          }
+        }
         const updatedIssues = await ticketService.getIssues();
         setIssues(updatedIssues);
         pushNotification(`Ticket ${id} submitted for verification`, notes || 'Awaiting supervisor verification');
