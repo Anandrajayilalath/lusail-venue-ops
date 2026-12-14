@@ -74,11 +74,14 @@ function mapIssue(row) {
     mapBuilding: row.map_building || null,
     issuePhotoUrl: null,
     resolvedPhotoUrl: null,
+    closedPhotoUrl: null,
+    closedPhoto: row.closed_photo || row.after_photo || row.resolution_photo || row.closedPhoto || null,
   };
 }
 
 async function signedPhotoUrl(path) {
   if (!path) return null;
+  if (/^(https?:|data:|blob:)/i.test(String(path))) return String(path);
   const { data, error } = await supabase.storage
     .from('ticket-photos')
     .createSignedUrl(path, 60 * 60);
@@ -91,11 +94,12 @@ async function signedPhotoUrl(path) {
 
 async function mapIssueWithPhotos(row) {
   const issue = mapIssue(row);
+  const closedPhoto = row.resolved_photo_path || row.closed_photo || row.after_photo || row.resolution_photo || row.closedPhoto;
   const [issuePhotoUrl, resolvedPhotoUrl] = await Promise.all([
     signedPhotoUrl(row.issue_photo_path),
-    signedPhotoUrl(row.resolved_photo_path || row.closed_photo),
+    signedPhotoUrl(closedPhoto),
   ]);
-  return { ...issue, issuePhotoUrl, resolvedPhotoUrl };
+  return { ...issue, issuePhotoUrl, resolvedPhotoUrl, closedPhotoUrl: resolvedPhotoUrl };
 }
 
 function toIssueRow(payload, { insert = false } = {}) {

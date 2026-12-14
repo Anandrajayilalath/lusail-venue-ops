@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, UserPlus, History, Save, Send } from 'lucide-react';
 import { Modal, Field, Input, Textarea, Select, Button } from '@/components/ui/Primitives';
 import { PhotoPicker } from '@/components/ui/PhotoPicker';
+import { PhotoLightbox } from '@/components/ui/PhotoLightbox';
 import { useApp } from '@/context/AppContext';
 import { formatDateTime, whatsappUrl, emailUrl, notifyBody, locationPath } from '@/utils/format';
 
@@ -308,6 +309,7 @@ export function VerifyCloseModal({ issue, technicians, onClose }) {
   const [followUpTech, setFollowUpTech] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [lightbox, setLightbox] = useState(null);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -338,32 +340,31 @@ export function VerifyCloseModal({ issue, technicians, onClose }) {
         </div>
 
         {/* Before vs After photo comparison */}
-        {(issue.issuePhotoUrl || issue.resolvedPhotoUrl) && (
+        {(issue.issuePhotoUrl || issue.resolvedPhotoUrl || issue.closedPhotoUrl || issue.closedPhoto) && (
           <div className="grid grid-cols-2 gap-3">
             <figure className="space-y-1">
-              <img
-                src={issue.issuePhotoUrl}
-                alt={`Before photo for ${issue.id}`}
-                className="h-36 w-full rounded-lg object-cover border border-slate-700"
-              />
+              {issue.issuePhotoUrl ? (
+                <button type="button" onClick={() => setLightbox({ photo: issue.issuePhotoUrl, title: `${issue.id} · Initial / Before Photo` })} className="block w-full group">
+                  <img src={issue.issuePhotoUrl} alt={`Before photo for ${issue.id}`} className="h-36 w-full rounded-lg object-cover border border-slate-700 group-hover:border-sky-400 transition" />
+                </button>
+              ) : (
+                <div className="flex h-36 w-full items-center justify-center rounded-lg border border-dashed border-slate-700 text-[11px] text-slate-500">No initial photo</div>
+              )}
               <figcaption className="text-[11px] text-slate-400">Initial / Before Photo</figcaption>
             </figure>
             <figure className="space-y-1">
-              {issue.resolvedPhotoUrl ? (
-                <img
-                  src={issue.resolvedPhotoUrl}
-                  alt={`After photo for ${issue.id}`}
-                  className="h-36 w-full rounded-lg object-cover border border-emerald-500/50"
-                />
+              {(issue.resolvedPhotoUrl || issue.closedPhotoUrl || issue.closedPhoto) ? (
+                <button type="button" onClick={() => setLightbox({ photo: issue.resolvedPhotoUrl || issue.closedPhotoUrl || issue.closedPhoto, title: `${issue.id} · Closed / After Photo` })} className="block w-full group">
+                  <img src={issue.resolvedPhotoUrl || issue.closedPhotoUrl || issue.closedPhoto} alt={`After photo for ${issue.id}`} className="h-36 w-full rounded-lg object-cover border border-emerald-500/50 group-hover:border-emerald-300 transition" />
+                </button>
               ) : (
-                <div className="flex h-36 w-full items-center justify-center rounded-lg border border-dashed border-slate-700 text-[11px] text-slate-500">
-                  No completion photo
-                </div>
+                <div className="flex h-36 w-full items-center justify-center rounded-lg border border-dashed border-slate-700 text-[11px] text-slate-500">No completion photo</div>
               )}
               <figcaption className="text-[11px] text-emerald-300">Closed / After Photo</figcaption>
             </figure>
           </div>
         )}
+        <PhotoLightbox photo={lightbox?.photo} title={lightbox?.title} onClose={() => setLightbox(null)} />
 
         <Field label="Verification Notes">
           <Textarea
