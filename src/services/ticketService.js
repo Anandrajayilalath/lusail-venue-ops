@@ -125,6 +125,8 @@ function toIssueRow(payload, { insert = false } = {}) {
   if (insert || payload.status !== undefined) row.status = payload.status || 'Open';
   if (payload.resolvedByOwner !== undefined) row.resolved_by_owner = payload.resolvedByOwner || null;
   if (payload.resolvedByStaff !== undefined) row.resolved_by_staff = payload.resolvedByStaff || null;
+  if (payload.resolvedPhotoPath !== undefined) row.resolved_photo_path = payload.resolvedPhotoPath || null;
+  if (payload.issuePhotoPath !== undefined) row.issue_photo_path = payload.issuePhotoPath || null;
   if (payload.resolutionNotes !== undefined) row.resolution_notes = payload.resolutionNotes || null;
   if (payload.resolvedAt !== undefined) row.resolved_at = payload.resolvedAt || null;
   if (payload.mapX !== undefined) row.map_x = payload.mapX;
@@ -398,6 +400,38 @@ export async function resolveIssue(id, resolution) {
   if (resolvedPhoto) await uploadPhotoForIssue(id, 'resolved', resolvedPhoto);
   const saved = await getIssueRow(id);
   return mapIssueWithPhotos(saved);
+}
+
+// Upload / replace the completion (closed / after) photo on an issue and
+// return the refreshed record so Before vs After views stay in sync.
+export async function uploadResolvedPhoto(id, blob) {
+  await uploadPhotoForIssue(id, 'resolved', blob);
+  const saved = await getIssueRow(id);
+  return saved ? mapIssueWithPhotos(saved) : null;
+}
+
+// Clear the completion photo (used when the closing evidence is replaced).
+export async function clearResolvedPhoto(id) {
+  return updateIssue(id, { resolvedPhotoPath: null });
+}
+
+// Replace the initial observation photo.
+export async function uploadIssuePhoto(id, blob) {
+  await uploadPhotoForIssue(id, 'issue', blob);
+  const saved = await getIssueRow(id);
+  return saved ? mapIssueWithPhotos(saved) : null;
+}
+
+// Remove the initial observation photo (row + storage object).
+export async function clearIssuePhoto(id) {
+  const row = await getIssueRow(id);
+  if (row?.issue_photo_path) {
+    const { error: storageError } = await supabase.storage
+      .from('ticket-photos')
+      .remove([row.issue_photo_path]);
+    throwIfError(storageError);
+  }
+  return updateIssue(id, { issuePhotoPath: null });
 }
 
 export async function reopenIssue(id) {

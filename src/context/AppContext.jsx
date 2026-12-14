@@ -493,6 +493,15 @@ export function AppProvider({ children }) {
           status: 'Pending Verification',
           resolutionNotes: notes,
         });
+        // Persist the completion (closed / after) photo so supervisors can
+        // compare Before vs After in the verification modal.
+        if (resolvedPhoto) {
+          try {
+            await ticketService.uploadResolvedPhoto(id, resolvedPhoto);
+          } catch (photoError) {
+            console.error('Completion photo upload failed', photoError);
+          }
+        }
         await ticketService.addWorkHistory({
           ticketId: id,
           action: 'Submitted Work Done',
@@ -539,6 +548,38 @@ export function AppProvider({ children }) {
       },
       async reopenIssue(id) {
         const updated = await ticketService.reopenIssue(id);
+        const updatedIssues = await ticketService.getIssues();
+        setIssues(updatedIssues);
+        return updated;
+      },
+      async resolveIssue(id, resolution) {
+        const updated = await ticketService.resolveIssue(id, resolution);
+        if (updated) {
+          const updatedIssues = await ticketService.getIssues();
+          setIssues(updatedIssues);
+        }
+        return updated;
+      },
+      async uploadResolvedPhoto(id, blob) {
+        const updated = await ticketService.uploadResolvedPhoto(id, blob);
+        const updatedIssues = await ticketService.getIssues();
+        setIssues(updatedIssues);
+        return updated;
+      },
+      async uploadIssuePhoto(id, blob) {
+        const updated = await ticketService.uploadIssuePhoto(id, blob);
+        const updatedIssues = await ticketService.getIssues();
+        setIssues(updatedIssues);
+        return updated;
+      },
+      async clearIssuePhoto(id) {
+        const updated = await ticketService.clearIssuePhoto(id);
+        const updatedIssues = await ticketService.getIssues();
+        setIssues(updatedIssues);
+        return updated;
+      },
+      async clearResolvedPhoto(id) {
+        const updated = await ticketService.clearResolvedPhoto(id);
         const updatedIssues = await ticketService.getIssues();
         setIssues(updatedIssues);
         return updated;

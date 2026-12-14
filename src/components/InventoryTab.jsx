@@ -40,6 +40,66 @@ const emptyItemForm = {
   minLimit: 10,
 };
 
+// Bulk edit across selected inventory items — only checked fields are applied.
+function BulkEditModal({ count, onClose, onApply }) {
+  const [useDate, setUseDate] = useState(false);
+  const [useQty, setUseQty] = useState(false);
+  const [useValue, setUseValue] = useState(false);
+  const [useSite, setUseSite] = useState(false);
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [qtyMode, setQtyMode] = useState('set');
+  const [qty, setQty] = useState('');
+  const [value, setValue] = useState('');
+  const [site, setSite] = useState('MAIN');
+  const anyField = useDate || useQty || useValue || useSite;
+
+  const apply = () => {
+    if (!anyField) return;
+    onApply((item) => {
+      const patch = {};
+      if (useDate) patch.reportDate = date;
+      if (useQty) {
+        const n = Number(qty) || 0;
+        patch.currentQty = qtyMode === 'set' ? Math.max(0, n) : Math.max(0, (Number(item.currentQty) || 0) + n);
+      }
+      if (useValue) patch.closingAmountQar = Number(value) || 0;
+      if (useSite) patch.site = site;
+      return patch;
+    });
+  };
+
+  const checkRow = (checked, label, children) => (
+    <div className="rounded-lg border border-slate-700 bg-slate-800/40 p-3">
+      <label className="flex items-center gap-2 text-xs font-medium text-slate-200 cursor-pointer">
+        <input type="checkbox" checked={checked} onChange={(e) => children[0](e.target.checked)} className="h-4 w-4 accent-sky-500" />
+        {label}
+      </label>
+      {checked && <div className="mt-2 pl-6">{children[1]}</div>}
+    </div>
+  );
+
+  return (
+    <Modal open onClose={onClose} disableBackdropClose title={`Bulk Edit ${count} Item${count !== 1 ? 's' : ''}`} subtitle="Only the fields you check below will be changed — everything else stays untouched" maxWidth="max-w-md">
+      <div className="space-y-3">
+        {checkRow(useDate, 'Date (Stock / Inspection / Updated Date)', [setUseDate, <Input key="d" type="date" value={date} onChange={(e) => setDate(e.target.value)} />])}
+        {checkRow(useQty, 'Quantity', [setUseQty, <div key="q" className="flex gap-2">
+          <Select value={qtyMode} onChange={(e) => setQtyMode(e.target.value)} className="w-36">
+            <option value="set">Set exact value</option>
+            <option value="adjust">Adjust by +/-</option>
+          </Select>
+          <Input type="number" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="0" />
+        </div>])}
+        {checkRow(useValue, 'Unit Value / Price (QAR)', [setUseValue, <Input key="v" type="number" step="0.01" value={value} onChange={(e) => setValue(e.target.value)} placeholder="0.00" />])}
+        {checkRow(useSite, 'Location / Custodian (Site)', [setUseSite, <Input key="s" value={site} onChange={(e) => setSite(e.target.value)} placeholder="Site / custodian" />])}
+        <div className="flex gap-2 pt-1">
+          <Button type="button" variant="ghost" onClick={onClose} className="flex-1">Cancel</Button>
+          <Button type="button" disabled={!anyField} onClick={apply} className="flex-1">Apply to {count} Item{count !== 1 ? 's' : ''}</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function parseCsvLine(line) {
   const out = [];
   let cur = '';
@@ -105,6 +165,7 @@ export function InventoryTab() {
   const [monthFilter, setMonthFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [inventoryView, setInventoryView] = useState('summary');
+  const [bulkOpen, setBulkOpen] = useState(false);
 
   const [itemModal, setItemModal] = useState(null);
   const [modalKey, setModalKey] = useState(0);
@@ -240,6 +301,14 @@ export function InventoryTab() {
     });
   }, [enrichedInventory, categoryFilter, search]);
 
+  const selectedIds = useMemo(() => new Set(), []);
+  const [selectionVersion, setSelectionVersion] = useState(0);
+  selectedIds.version = selectionVersion;
+  const toggleSelected = (id) => {
+    if (selectedIds.has(id)) selectedIds.delete(id); else selectedIds.add(id);
+    setSelectionVersion((v) => v + 1);
+  };
+
   const stockInLogs = useMemo(
     () => monthLogs.filter((l) => l.type === 'Stock Received' || l.type === 'Item Returned'),
     [monthLogs]
@@ -249,6 +318,23 @@ export function InventoryTab() {
     () => monthLogs.filter((l) => l.type === 'Consumption'),
     [monthLogs]
   );
+
+  const visibleSelected = filteredInventory.filter((i) => selectedIds.has(i.id));
+  const allVisibleSelected = filteredInventory.length > 0 && visibleSelected.length === filteredInventory.length;
+  const toggleSelectAll = () => {
+    selectedIds.clear();
+    if (!allVisibleSelected) filteredInventory.forEach((i) => selectedIds.add(i.id));
+    setSelectionVersion((v) => v + 1);
+  };
+
+  const applyBulkEdit = async (patchFor) => {
+    const targets = [...visibleSelected];
+    await Promise.all(targets.map((item) => updateInventoryItem(item.id, patchFor(item))));
+    showToast(`Bulk updated ${targets.length} item${targets.length !== 1 ? 's' : ''}.`);
+    selectedIds.clear();
+    setSelectionVersion((v) => v + 1);
+    setBulkOpen(false);
+  };
 
   const triggerLowStockAlert = (item, newQty) => {
     const limit =
@@ -856,6 +942,16 @@ export function InventoryTab() {
         </div>
       </div>
 
+      {subTab === 'master' && visibleSelected.length > 0 && (
+        <div className="sticky bottom-3 z-20 rounded-xl border border-sky-500/40 bg-slate-900/95 shadow-xl shadow-sky-500/10 px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap backdrop-blur">
+          <span className="text-xs font-semibold text-sky-300">{visibleSelected.length} item{visibleSelected.length !== 1 ? 's' : ''} selected</span>
+          <div className="flex gap-2">
+            <Button variant="ghost" size="sm" onClick={() => { selectedIds.clear(); setSelectionVersion((v) => v + 1); }}>Clear Selection</Button>
+            <Button variant="primary" size="sm" onClick={() => setBulkOpen(true)}>Bulk Edit Selected</Button>
+          </div>
+        </div>
+      )}
+
       {subTab === 'master' && (
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
           {filteredInventory.length === 0 ? (
@@ -871,6 +967,9 @@ export function InventoryTab() {
               <table className="w-full text-xs min-w-[1150px]">
                 <thead className="bg-slate-900/95 text-slate-300 border-b border-slate-800">
                   <tr className="text-left">
+                    <th className="px-3 py-2.5 font-medium">
+                      <input type="checkbox" checked={allVisibleSelected} onChange={toggleSelectAll} className="h-4 w-4 accent-sky-500" aria-label="Select all visible items" />
+                    </th>
                     <th className="px-3 py-2.5 font-medium">NO.</th>
                     <th className="px-3 py-2.5 font-medium">Report Date</th>
                     <th className="px-3 py-2.5 font-medium">Item Number</th>
@@ -902,6 +1001,9 @@ export function InventoryTab() {
                     const metrics = getMetrics(i);
                     return (
                       <tr key={i.id} className={`hover:bg-slate-800/35 ${isLow ? 'bg-rose-500/5' : ''}`}>
+                        <td className="px-3 py-2">
+                          <input type="checkbox" checked={selectedIds.has(i.id)} onChange={() => toggleSelected(i.id)} className="h-4 w-4 accent-sky-500" aria-label={`Select ${i.itemCode}`} />
+                        </td>
                         <td className="px-3 py-2 text-slate-500">{idx + 1}</td>
                         <td className="px-3 py-2 text-slate-400 whitespace-nowrap">
                           {i.reportDate || '—'}
@@ -1166,6 +1268,14 @@ export function InventoryTab() {
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden"><div className="overflow-x-auto"><table className="w-full min-w-[980px] text-xs"><thead className="bg-slate-900/95 text-slate-300"><tr className="text-left"><th className="px-3 py-2">Asset Code</th><th className="px-3 py-2">Item</th><th className="px-3 py-2">Action</th><th className="px-3 py-2">From Staff</th><th className="px-3 py-2">Transferred To</th><th className="px-3 py-2">Given Date</th><th className="px-3 py-2">Returned Date</th><th className="px-3 py-2">Condition</th></tr></thead><tbody className="divide-y divide-slate-800/70">{custodyLogs.map((log) => <tr key={log.id}><td className="px-3 py-2 font-mono text-sky-300">{log.assetCode}</td><td className="px-3 py-2 text-slate-100">{log.itemName}</td><td className="px-3 py-2 text-slate-300">{log.actionType}</td><td className="px-3 py-2 text-slate-400">{log.fromStaff || '—'}</td><td className="px-3 py-2 text-slate-300">{log.toStaff || '—'}</td><td className="px-3 py-2 text-slate-400">{log.givenDate || '—'}</td><td className="px-3 py-2 text-slate-400">{log.returnedDate || '—'}</td><td className="px-3 py-2 text-slate-400">{log.conditionNotes || '—'}</td></tr>)}</tbody></table></div></div>
         </div>
+      )}
+
+      {bulkOpen && visibleSelected.length > 0 && (
+        <BulkEditModal
+          count={visibleSelected.length}
+          onClose={() => setBulkOpen(false)}
+          onApply={applyBulkEdit}
+        />
       )}
 
       {itemModal && (

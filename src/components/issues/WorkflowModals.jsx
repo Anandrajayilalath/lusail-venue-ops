@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, UserPlus, History, Pencil, Save } from 'lucide-react';
+import { CheckCircle2, UserPlus, History, Save, Send } from 'lucide-react';
 import { Modal, Field, Input, Textarea, Select, Button } from '@/components/ui/Primitives';
 import { PhotoPicker } from '@/components/ui/PhotoPicker';
 import { useApp } from '@/context/AppContext';
-import { formatDateTime } from '@/utils/format';
+import { formatDateTime, whatsappUrl, emailUrl, notifyBody, locationPath } from '@/utils/format';
 
 export const ISSUE_PRIORITIES = ['Low', 'Medium', 'High', 'Critical'];
 export const ISSUE_TASK_CATEGORIES = ['CM', 'General Requirement', 'Event Delivery'];
 
 // Staff edit for ticket details — every change is recorded in the work history.
+// Opens the full registration form pre-filled, supports replacing/removing the
+// observation photo, and offers Save & Reshare to push the update like a new ticket.
 export function EditIssueModal({ issue, onClose }) {
-  const { updateIssue, addWorkHistory, lists } = useApp();
+  const { updateIssue, addWorkHistory, lists, staffAccounts, uploadIssuePhoto, clearIssuePhoto } = useApp();
   const [form, setForm] = useState({
     description: issue.description || '',
     priority: issue.priority || 'Medium',
@@ -23,15 +25,20 @@ export function EditIssueModal({ issue, onClose }) {
     unitNumber: issue.unitNumber || '',
     itemName: issue.itemName || '',
     assignedOwner: issue.assignedOwner || '',
+    assignedTech: issue.assignedTech || '',
     essential: issue.essential === true,
   });
+  // null = untouched · { mode: 'new', file } = replacement · { mode: 'removed' } = cleared
+  const [photoState, setPhotoState] = useState(
+    issue.issuePhotoUrl ? { mode: 'existing', previewUrl: issue.issuePhotoUrl } : null
+  );
+  const [savedIssue, setSavedIssue] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
-  const submit = async (e) => {
-    e.preventDefault();
+  const save = async (reshare) => {
     setSaving(true);
     setError('');
     try {
@@ -47,14 +54,21 @@ export function EditIssueModal({ issue, onClose }) {
         unitNumber: form.unitNumber,
         itemName: form.itemName,
         assignedOwner: form.assignedOwner,
+        assignedTech: form.assignedTech,
         essential: form.essential,
       });
+      if (photoState?.mode === 'new') await uploadIssuePhoto(issue.id, photoState.file.blob);
+      if (photoState?.mode === 'removed') await clearIssuePhoto(issue.id);
       await addWorkHistory({
         ticketId: issue.id,
         action: 'Details Edited',
-        notes: 'Ticket details updated via Edit.',
+        notes: reshare ? 'Ticket details + photo updated, reshared to teams.' : 'Ticket details updated via Edit.',
       });
-      onClose();
+      if (reshare) {
+        setSavedIssue({ ...issue, ...form, issuePhotoUrl: photoState?.mode === 'existing' ? photoState.previewUrl : photoState?.mode === 'new' ? photoState.file.previewUrl : null });
+      } else {
+        onClose();
+      }
     } catch {
       setError('Could not save the changes. Please try again.');
     } finally {
@@ -62,15 +76,53 @@ export function EditIssueModal({ issue, onClose }) {
     }
   };
 
+  const reshareWhatsApp = () => {
+    window.open(whatsappUrl(savedIssue.concernedWhatsapp || '974', notifyBody(savedIssue)), '_blank');
+  };
+  const reshareEmail = () => {
+    window.location.href = emailUrl(
+      savedIssue.concernedEmail,
+      `LIC Issue ${savedIssue.id} — ${savedIssue.building} ${savedIssue.location}`,
+      notifyBody(savedIssue)
+    );
+  };
+
   return (
     <Modal
       open
       onClose={onClose}
-      title={`Edit Issue — ${issue.id}`}
-      subtitle="Changes are saved to the ticket and logged in its work history"
-      maxWidth="max-w-lg"
+      disableBackdropClose
+      title={savedIssue ? `Issue ${savedIssue.id} Updated` : `Edit Issue — ${issue.id}`}
+      subtitle={savedIssue ? 'Share the updated ticket with the assigned team' : 'Full registration form — changes are saved and logged in the work history'}
+      maxWidth="max-w-2xl"
     >
-      <form onSubmit={submit} className="space-y-3">
+      {savedIssue ? (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+            <CheckCircle2 className="text-emerald-400 shrink-0" size={24} />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-emerald-200">
+                Ticket {savedIssue.id} updated successfully
+              </p>
+              <p className="text-xs text-emerald-300/80 break-words">
+                {locationPath(savedIssue)}
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <Button variant="whatsapp" onClick={reshareWhatsApp}>
+              <Send size={15} /> Reshare via WhatsApp
+            </Button>
+            <Button variant="email" onClick={reshareEmail}>
+              <Mail size={15} /> Reshare via Email
+            </Button>
+          </div>
+          <Button variant="secondary" className="w-full" onClick={onClose}>
+            Done
+          </Button>
+        </div>
+      ) : (
+      <form onSubmit={(e) => { e.preventDefault(); save(false); }} className="space-y-3">
         <Field label="Description" required>
           <Textarea
             rows={3}
@@ -133,6 +185,23 @@ export function EditIssueModal({ issue, onClose }) {
           </Field>
         </div>
 
+        <Field label="Assign Technician" hint="Leave empty to keep the current assignment">
+          <Select value={form.assignedTech} onChange={(e) => set('assignedTech', e.target.value)}>
+            <option value="">— No technician assigned —</option>
+            {staffAccounts.filter((a) => a.active && a.role === 'Technician').map((t) => (
+              <option key={t.id} value={t.fullName}>{t.fullName}</option>
+            ))}
+          </Select>
+        </Field>
+
+        <PhotoPicker
+          label="Observation / Issue Photo (replace or remove)"
+          value={photoState}
+          onChange={(next) =>
+            setPhotoState(next ? { mode: 'new', file: next } : { mode: 'removed' })
+          }
+        />
+
         <label className="flex items-center gap-2 text-xs text-slate-300 select-none cursor-pointer">
           <input
             type="checkbox"
@@ -148,16 +217,26 @@ export function EditIssueModal({ issue, onClose }) {
             {error}
           </p>
         )}
-        <div className="flex gap-2 pt-1">
+        <div className="flex flex-col sm:flex-row gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={onClose} className="flex-1">
             Cancel
           </Button>
           <Button type="submit" disabled={saving || !form.description.trim()} className="flex-1">
-            {saving ? <Pencil size={15} /> : <Save size={15} />}
+            <Save size={15} />
             {saving ? 'Saving…' : 'Save Changes'}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={saving || !form.description.trim()}
+            onClick={() => save(true)}
+            className="flex-1"
+          >
+            <Send size={15} /> Save &amp; Reshare Issue
           </Button>
         </div>
       </form>
+      )}
     </Modal>
   );
 }
@@ -257,6 +336,35 @@ export function VerifyCloseModal({ issue, technicians, onClose }) {
           {issue.building} · {issue.location}
           {issue.subLocation ? ` (${issue.subLocation})` : ''} · {issue.scope}
         </div>
+
+        {/* Before vs After photo comparison */}
+        {(issue.issuePhotoUrl || issue.resolvedPhotoUrl) && (
+          <div className="grid grid-cols-2 gap-3">
+            <figure className="space-y-1">
+              <img
+                src={issue.issuePhotoUrl}
+                alt={`Before photo for ${issue.id}`}
+                className="h-36 w-full rounded-lg object-cover border border-slate-700"
+              />
+              <figcaption className="text-[11px] text-slate-400">Initial / Before Photo</figcaption>
+            </figure>
+            <figure className="space-y-1">
+              {issue.resolvedPhotoUrl ? (
+                <img
+                  src={issue.resolvedPhotoUrl}
+                  alt={`After photo for ${issue.id}`}
+                  className="h-36 w-full rounded-lg object-cover border border-emerald-500/50"
+                />
+              ) : (
+                <div className="flex h-36 w-full items-center justify-center rounded-lg border border-dashed border-slate-700 text-[11px] text-slate-500">
+                  No completion photo
+                </div>
+              )}
+              <figcaption className="text-[11px] text-emerald-300">Closed / After Photo</figcaption>
+            </figure>
+          </div>
+        )}
+
         <Field label="Verification Notes">
           <Textarea
             rows={3}

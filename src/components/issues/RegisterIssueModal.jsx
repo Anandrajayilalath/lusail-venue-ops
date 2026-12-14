@@ -167,6 +167,7 @@ export function RegisterIssueModal({ open, onClose }) {
     <Modal
       open={open}
       onClose={close}
+      disableBackdropClose
       title={created ? 'Issue Registered' : 'Register New Issue'}
       subtitle={
         created

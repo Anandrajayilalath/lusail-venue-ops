@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
 
-export function Modal({ open, onClose, title, subtitle, children, maxWidth = 'max-w-lg', backdrop = 'bg-slate-950/70' }) {
+export function Modal({ open, onClose, title, subtitle, children, maxWidth = 'max-w-lg', backdrop = 'bg-slate-950/70', disableBackdropClose = false }) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e) => e.key === 'Escape' && onClose?.();
@@ -19,7 +19,7 @@ export function Modal({ open, onClose, title, subtitle, children, maxWidth = 'ma
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
       <div
         className={`absolute inset-0 ${backdrop} backdrop-blur-sm animate-[fadeIn_.15s_ease]`}
-        onClick={onClose}
+        onClick={disableBackdropClose ? undefined : onClose}
       />
       <div
         className={`relative w-full ${maxWidth} max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl animate-[slideUp_.2s_ease]`}
