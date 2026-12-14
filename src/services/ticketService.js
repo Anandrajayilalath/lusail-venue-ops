@@ -40,8 +40,37 @@ function throwIfError(error) {
   if (error) throw error;
 }
 
-function mapIssue(row) {
+function photoFromHistoryEntry(entry) {
+  const directPhoto = [
+    entry?.closed_photo,
+    entry?.closedPhoto,
+    entry?.after_photo,
+    entry?.afterPhoto,
+    entry?.resolution_photo,
+    entry?.resolutionPhoto,
+    entry?.resolved_photo,
+    entry?.resolvedPhoto,
+    entry?.photo_url,
+    entry?.photoUrl,
+    entry?.photo,
+  ].find((value) => typeof value === 'string' && value.trim());
+  if (directPhoto) return directPhoto;
+  const note = typeof entry?.notes === 'string' ? entry.notes : '';
+  return note.match(/data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+/i)?.[0] || null;
+}
+
+function historyPhotoSource(row, historyEntries = []) {
+  const entries = [
+    ...(Array.isArray(row?.work_history) ? row.work_history : []),
+    ...historyEntries,
+  ];
+  return entries.map(photoFromHistoryEntry).find(Boolean) || null;
+}
+
+function mapIssue(row, historyEntries = []) {
   const taskCategory = row.task_category || row.category || 'CM';
+  const historyPhoto = historyPhotoSource(row, historyEntries);
+  const closedPhoto = row.closed_photo || row.after_photo || row.resolution_photo || row.closedPhoto || historyPhoto;
   return {
     id: row.ticket_id || `LIC-${row.ticket_number || ''}`,
     building: row.building || '',
@@ -75,7 +104,7 @@ function mapIssue(row) {
     issuePhotoUrl: null,
     resolvedPhotoUrl: null,
     closedPhotoUrl: null,
-    closedPhoto: row.closed_photo || row.after_photo || row.resolution_photo || row.closedPhoto || null,
+    closedPhoto,
   };
 }
 
@@ -92,9 +121,9 @@ async function signedPhotoUrl(path) {
   return data?.signedUrl || null;
 }
 
-async function mapIssueWithPhotos(row) {
-  const issue = mapIssue(row);
-  const closedPhoto = row.resolved_photo_path || row.closed_photo || row.after_photo || row.resolution_photo || row.closedPhoto;
+async function mapIssueWithPhotos(row, historyEntries = []) {
+  const issue = mapIssue(row, historyEntries);
+  const closedPhoto = row.resolved_photo_path || issue.closedPhoto || historyPhotoSource(row, historyEntries);
   const [issuePhotoUrl, resolvedPhotoUrl] = await Promise.all([
     signedPhotoUrl(row.issue_photo_path),
     signedPhotoUrl(closedPhoto),
@@ -133,6 +162,8 @@ function toIssueRow(payload, { insert = false } = {}) {
     row.resolved_photo_path = payload.resolvedPhotoPath || null;
     row.closed_photo = payload.resolvedPhotoPath || null;
   }
+  if (payload.closedPhoto !== undefined) row.closed_photo = payload.closedPhoto || null;
+  if (payload.closed_photo !== undefined) row.closed_photo = payload.closed_photo || null;
   if (payload.issuePhotoPath !== undefined) row.issue_photo_path = payload.issuePhotoPath || null;
   if (payload.resolutionNotes !== undefined) row.resolution_notes = payload.resolutionNotes || null;
   if (payload.resolvedAt !== undefined) row.resolved_at = payload.resolvedAt || null;
@@ -173,6 +204,14 @@ async function getIssueRow(id) {
     .maybeSingle();
   throwIfError(error);
   return data;
+}
+
+async function getWorkHistoryRows(ticketId) {
+  let query = supabase.from('work_history').select('*');
+  if (ticketId) query = query.eq('ticket_id', ticketId);
+  const { data, error } = await query.order('created_at', { ascending: false });
+  throwIfError(error);
+  return data || [];
 }
 
 async function getSettingRows() {
@@ -366,12 +405,20 @@ export async function addSubLocationSuggestion(value) {
 // ---------- issues ----------
 
 export async function getIssues() {
-  const { data, error } = await supabase
-    .from('issues')
-    .select('*')
-    .order('created_at', { ascending: false });
-  throwIfError(error);
-  return Promise.all((data || []).map(mapIssueWithPhotos));
+  const [issuesResult, historyResult] = await Promise.all([
+    supabase.from('issues').select('*').order('created_at', { ascending: false }),
+    getWorkHistoryRows(),
+  ]);
+  throwIfError(issuesResult.error);
+  const historiesByTicket = (historyResult || []).reduce((groups, entry) => {
+    const entries = groups.get(entry.ticket_id) || [];
+    entries.push(entry);
+    groups.set(entry.ticket_id, entries);
+    return groups;
+  }, new Map());
+  return Promise.all(
+    (issuesResult.data || []).map((row) => mapIssueWithPhotos(row, historiesByTicket.get(row.ticket_id) || []))
+  );
 }
 
 export async function createIssue(payload) {
@@ -401,16 +448,25 @@ export async function updateIssue(id, patch) {
 }
 
 export async function resolveIssue(id, resolution) {
-  const { resolvedPhoto, ...resolutionData } = resolution;
-  const updated = await updateIssue(id, {
+  const { resolvedPhoto, closedPhoto, ...resolutionData } = resolution;
+  const row = toIssueRow({
     ...resolutionData,
     status: 'Verified & Closed',
     resolvedAt: new Date().toISOString(),
   });
-  if (!updated) return null;
+  if (closedPhoto !== undefined) row.closed_photo = closedPhoto || null;
+  const { data, error } = await supabase
+    .from('issues')
+    .update({ ...row, updated_at: new Date().toISOString() })
+    .eq('ticket_id', id)
+    .select('*')
+    .maybeSingle();
+  throwIfError(error);
+  if (!data) return null;
   if (resolvedPhoto) await uploadPhotoForIssue(id, 'resolved', resolvedPhoto);
   const saved = await getIssueRow(id);
-  return mapIssueWithPhotos(saved);
+  const history = await getWorkHistoryRows(id);
+  return saved ? mapIssueWithPhotos(saved, history) : mapIssueWithPhotos(data, history);
 }
 
 // Upload / replace the completion (closed / after) photo on an issue and

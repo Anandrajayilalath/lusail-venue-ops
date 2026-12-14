@@ -1,4 +1,4 @@
-const MAX_WIDTH = 1024;
+const MAX_WIDTH = 1000;
 const JPEG_QUALITY = 0.75;
 
 export function compressImage(file) {
@@ -27,6 +27,7 @@ export function compressImage(file) {
             }
             resolve({
               blob,
+              base64: canvas.toDataURL('image/jpeg', JPEG_QUALITY),
               previewUrl: URL.createObjectURL(blob),
               width: canvas.width,
               height: canvas.height,

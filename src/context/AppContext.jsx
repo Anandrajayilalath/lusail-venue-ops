@@ -559,6 +559,9 @@ export function AppProvider({ children }) {
       async resolveIssue(id, resolution) {
         const updated = await ticketService.resolveIssue(id, resolution);
         if (updated) {
+          setIssues((current) =>
+            current.map((item) => (item.id === id ? { ...item, ...updated } : item))
+          );
           const updatedIssues = await ticketService.getIssues();
           setIssues(updatedIssues);
         }

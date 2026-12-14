@@ -37,6 +37,7 @@ export function ResolveModal({ issue, onClose }) {
     try {
       await resolveIssue(issue.id, {
         ...form,
+        ...(resolvedPhoto?.base64 ? { closedPhoto: resolvedPhoto.base64 } : {}),
         resolvedPhoto: resolvedPhoto?.blob || null,
       });
       onClose();
@@ -97,7 +98,7 @@ export function ResolveModal({ issue, onClose }) {
         </Field>
 
         <PhotoPicker
-          label="Add Resolved Photo"
+          label="Closed / After Photo"
           value={resolvedPhoto}
           onChange={setResolvedPhoto}
         />
